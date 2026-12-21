@@ -1,5 +1,6 @@
 package com.driveos.feature.obd.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
@@ -32,6 +34,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +57,7 @@ import com.driveos.core.ui.components.OemSettingRow
 import com.driveos.core.ui.components.OemStatusBadge
 import com.driveos.core.ui.theme.LocalDriveOsTheme
 import com.driveos.feature.obd.obd.model.SimulatorScenario
+import kotlinx.coroutines.delay
 
 /**
  * Embedded non-scrolling OBD-II settings section rendered inside `:app`'s scrollable Settings
@@ -60,7 +66,8 @@ import com.driveos.feature.obd.obd.model.SimulatorScenario
 @Composable
 fun ObdSettingsSection(
     onRequestBluetoothPermission: () -> Unit,
-    onRequestNotificationPermission: () -> Unit
+    onRequestNotificationPermission: () -> Unit,
+    onFeedback: ((String) -> Unit)? = null
 ) {
     val viewModel: ObdViewModel = viewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -68,9 +75,27 @@ fun ObdSettingsSection(
     val palette = theme.palette
     val settings = uiState.settings
     val lifecycleOwner = LocalLifecycleOwner.current
+    var inlineFeedback by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.refreshEnvironment()
+    }
+
+    LaunchedEffect(uiState.feedbackMessage, onFeedback) {
+        val msg = uiState.feedbackMessage ?: return@LaunchedEffect
+        if (onFeedback != null) {
+            onFeedback(msg)
+        } else {
+            inlineFeedback = msg
+        }
+        viewModel.consumeFeedback()
+    }
+
+    LaunchedEffect(inlineFeedback) {
+        if (inlineFeedback != null) {
+            delay(3_000L)
+            inlineFeedback = null
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -87,6 +112,37 @@ fun ObdSettingsSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        AnimatedVisibility(visible = inlineFeedback != null) {
+            val feedbackText = inlineFeedback.orEmpty()
+            OemCard(
+                elevated = true,
+                borderColor = theme.accent,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                onClick = { inlineFeedback = null }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = theme.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = feedbackText,
+                        color = palette.textPrimary,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
         // 1. Velocidade na Home (Speed Source selector)
         OemCard(contentPadding = PaddingValues(16.dp)) {
             OemSectionTitle(

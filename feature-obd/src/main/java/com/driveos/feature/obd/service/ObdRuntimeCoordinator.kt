@@ -40,7 +40,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +51,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
 
 interface ObdCoordinatorHost {
@@ -72,6 +75,7 @@ class ObdRuntimeCoordinator(
     private val scheduler = PriorityPollingScheduler()
     private val tripEngine = TripComputerEngine()
     private val alertEngine = SmartAlertEngine()
+    private val lifecycleLock = Any()
     private val tripLock = Any()
     private val alertLock = Any()
     private val wakeReconnectPolicy = ObdWakeReconnectPolicy()
@@ -167,9 +171,22 @@ class ObdRuntimeCoordinator(
 
     private val initialConfigLoaded = CompletableDeferred<Unit>()
 
+    @Volatile
     private var connectionJob: Job? = null
+
+    @Volatile
+    private var pendingCleanupJob: Job? = null
+
+    @Volatile
     private var activeSession: Elm327Session? = null
+
+    @Volatile
+    private var lastSession: Elm327Session? = null
+
+    @Volatile
     private var activeTransport: ObdTransport? = null
+
+    @Volatile
     private var lastTripPersistMs: Long = 0L
 
     init {
@@ -273,7 +290,6 @@ class ObdRuntimeCoordinator(
 
     fun connectSimulator(scenario: SimulatorScenario = latestSettings.simulatorScenario) {
         lastDisconnectReason = DisconnectReason.NONE
-        stopConnectionLoop()
         val simTransport = SimulatedObdTransport(
             initialScenario = scenario,
             simulateQuirkyCloneV21 = false
@@ -288,7 +304,9 @@ class ObdRuntimeCoordinator(
     fun connectBluetooth(address: String, name: String) {
         if (!PermissionHelper.hasBluetoothConnect(context)) {
             lastDisconnectReason = DisconnectReason.ERROR
-            _obdSpeedFlow.value = null
+            stopConnectionLoop()
+            stopForegroundServiceIfRunning()
+            pauseTripAndClearRuntime()
             _connectionState.value = ConnectionState.Error(
                 "Permissão Bluetooth (BLUETOOTH_CONNECT) necessária para conectar ao adaptador."
             )
@@ -301,7 +319,6 @@ class ObdRuntimeCoordinator(
                 settingsRepository.setSimulatorEnabled(false)
             }
         }
-        stopConnectionLoop()
         startConnectionLoop(
             deviceName = name,
             isBluetoothReal = true,
@@ -313,11 +330,7 @@ class ObdRuntimeCoordinator(
         lastDisconnectReason = reason
         stopConnectionLoop()
         stopForegroundServiceIfRunning()
-        synchronized(tripLock) { tripEngine.pauseSampling() }
-        persistTripSnapshotNow()
-        synchronized(alertLock) { alertEngine.clearAll() }
-        _activeAlerts.value = emptyList()
-        _obdSpeedFlow.value = null
+        pauseTripAndClearRuntime()
         _connectionState.value = ConnectionState.Disconnected
     }
 
@@ -340,13 +353,14 @@ class ObdRuntimeCoordinator(
     }
 
     fun exportElmLogText(): String {
-        val session = activeSession
+        val session = activeSession ?: lastSession
         return session?.exportLogText()
             ?: "=== DriveOS Launcher — Log ELM327 ===\nNenhuma sessão ELM327 ativa ou registrada ainda."
     }
 
     fun scanDtcs() {
-        val session = activeSession ?: run {
+        val (session, transport) = synchronized(lifecycleLock) { activeSession to activeTransport }
+        if (session == null || transport == null || !transport.isConnected) {
             _dtcScanResult.value = DtcScanResult(
                 scannedAtMs = System.currentTimeMillis(),
                 errorMessage = "Conecte um adaptador OBD-II (ou ative o Modo Simulador) para escanear códigos."
@@ -359,6 +373,7 @@ class ObdRuntimeCoordinator(
             _isScanningDtcs.value = true
             try {
                 val raw = session.scanDtcs()
+                if (!isSessionActive(session, transport)) return@launch
                 val entries = dtcRepository.resolveList(raw.confirmedCodes, raw.pendingCodes)
                 val errMsg = if (raw.error != ElmErrorKind.NONE) {
                     "Falha na comunicação com a ECU (${raw.error}). Verifique se a ignição está ligada."
@@ -380,10 +395,12 @@ class ObdRuntimeCoordinator(
                     evaluateAlerts(updatedSnap)
                 }
             } catch (e: Exception) {
-                _dtcScanResult.value = DtcScanResult(
-                    scannedAtMs = System.currentTimeMillis(),
-                    errorMessage = "Erro ao escanear códigos: ${e.message}"
-                )
+                if (isSessionActive(session, transport)) {
+                    _dtcScanResult.value = DtcScanResult(
+                        scannedAtMs = System.currentTimeMillis(),
+                        errorMessage = "Erro ao escanear códigos: ${e.message}"
+                    )
+                }
             } finally {
                 _isScanningDtcs.value = false
             }
@@ -391,7 +408,8 @@ class ObdRuntimeCoordinator(
     }
 
     fun clearDtcs(onResult: (Boolean, String) -> Unit) {
-        val session = activeSession ?: run {
+        val (session, transport) = synchronized(lifecycleLock) { activeSession to activeTransport }
+        if (session == null || transport == null || !transport.isConnected) {
             onResult(false, "Adaptador desconectado.")
             return
         }
@@ -401,7 +419,15 @@ class ObdRuntimeCoordinator(
                 val ok = session.clearDtcs()
                 if (ok) {
                     delay(400L)
+                    if (!isSessionActive(session, transport)) {
+                        onResult(false, "Adaptador desconectado.")
+                        return@launch
+                    }
                     val raw = session.scanDtcs()
+                    if (!isSessionActive(session, transport)) {
+                        onResult(false, "Adaptador desconectado.")
+                        return@launch
+                    }
                     val entries = dtcRepository.resolveList(raw.confirmedCodes, raw.pendingCodes)
                     _dtcScanResult.value = DtcScanResult(
                         scannedAtMs = System.currentTimeMillis(),
@@ -446,226 +472,330 @@ class ObdRuntimeCoordinator(
             stopForegroundServiceIfRunning()
         }
 
-        connectionJob = scope.launch {
-            var reconnectAttempt = 0
-            var outOfRangeSinceMonoMs: Long? = null
+        synchronized(lifecycleLock) {
+            val previousCleanup = pendingCleanupJob
+            val previousJob = connectionJob
+            val previousTransport = activeTransport
+            pendingCleanupJob = null
+            activeTransport = null
+            activeSession = null
+            previousJob?.cancel()
 
-            while (true) {
-                val transport = transportFactory()
-                activeTransport = transport
-                val session = Elm327Session(
-                    transport = transport,
-                    cloneCompatMode = latestSettings.cloneCompatMode,
-                    onLogEntry = { _elmLogs.value = activeSession?.getLogsSnapshot().orEmpty() }
-                )
-                activeSession = session
-                scheduler.reset()
+            val newJob = scope.launch {
+                val currentJob = coroutineContext[Job] ?: return@launch
+                // Serialize close-before-open so a new RFCOMM socket never races the previous socket close
+                previousCleanup?.join()
+                runCatching { previousJob?.cancelAndJoin() }
+                runCatching { previousTransport?.disconnect() }
+                coroutineContext.ensureActive()
 
-                try {
-                    _connectionState.value = ConnectionState.Connecting(deviceName)
-                    transport.connect()
-                    reconnectAttempt = 0
-                    outOfRangeSinceMonoMs = null
+                var reconnectAttempt = 0
+                var outOfRangeSinceMonoMs: Long? = null
 
-                    _connectionState.value = ConnectionState.InitializingElm(deviceName)
-                    val initInfo = session.initialize()
-                    _deviceInfo.value = initInfo
-                    _elmLogs.value = session.getLogsSnapshot()
+                while (true) {
+                    coroutineContext.ensureActive()
+                    val transport = transportFactory()
+                    lateinit var session: Elm327Session
+                    session = Elm327Session(
+                        transport = transport,
+                        cloneCompatMode = latestSettings.cloneCompatMode,
+                        onLogEntry = {
+                            if (activeSession === session) {
+                                _elmLogs.value = session.getLogsSnapshot()
+                            }
+                        }
+                    )
+                    if (!installSessionIfCurrent(currentJob, transport, session)) {
+                        return@launch
+                    }
+                    scheduler.reset()
 
-                    _connectionState.value = ConnectionState.DiscoveringPids(deviceName)
-                    var supported = session.discoverVehicleCapabilities()
-                    _deviceInfo.value = session.deviceInfo
-                    _supportedPids.value = supported
-                    _elmLogs.value = session.getLogsSnapshot()
-
-                    // If ECU didn't respond to 0100 right away, enter WaitingIgnition instead of dropping BT
-                    if (supported.isEmpty()) {
-                        val wokeUp = runWaitingIgnitionLoop(session, deviceName)
-                        if (!wokeUp) {
-                            transport.disconnect()
-                            disconnect(DisconnectReason.IGNITION_TIMEOUT)
+                    try {
+                        _connectionState.value = ConnectionState.Connecting(deviceName)
+                        transport.connect()
+                        coroutineContext.ensureActive()
+                        if (!isSessionActive(session, transport)) {
+                            runCatching { transport.disconnect() }
                             return@launch
                         }
-                        supported = session.discoverVehicleCapabilities()
+                        reconnectAttempt = 0
+                        outOfRangeSinceMonoMs = null
+
+                        _connectionState.value = ConnectionState.InitializingElm(deviceName)
+                        val initInfo = session.initialize()
+                        coroutineContext.ensureActive()
+                        if (!isSessionActive(session, transport)) {
+                            runCatching { transport.disconnect() }
+                            return@launch
+                        }
+                        _deviceInfo.value = initInfo
+                        _elmLogs.value = session.getLogsSnapshot()
+
+                        _connectionState.value = ConnectionState.DiscoveringPids(deviceName)
+                        var supported = session.discoverVehicleCapabilities()
+                        coroutineContext.ensureActive()
+                        if (!isSessionActive(session, transport)) {
+                            runCatching { transport.disconnect() }
+                            return@launch
+                        }
                         _deviceInfo.value = session.deviceInfo
                         _supportedPids.value = supported
-                    }
+                        _elmLogs.value = session.getLogsSnapshot()
 
-                    // Active Streaming Loop
-                    var consecutiveSleepErrors = 0
-                    var pollWindowStartMs = monotonicClockMs()
-                    var pollsInWindow = 0
-                    var currentHz = 0.0
-                    val valueMap = mutableMapOf<ObdPidId, Double>()
-
-                    _connectionState.value = ConnectionState.Streaming(
-                        deviceName = deviceName,
-                        isSimulator = transport.isSimulator,
-                        protocolLabel = session.deviceInfo.protocolName,
-                        fastCanMode = session.deviceInfo.fastCanSuffixEnabled,
-                        pollHz = 0.0
-                    )
-
-                    while (transport.isConnected) {
-                        val nowMs = System.currentTimeMillis()
-
-                        // Periodic MIL check
-                        if (scheduler.shouldPollMil(nowMs, supported)) {
-                            val mil = session.readMilStatus()
-                            scheduler.markMilPolled(nowMs)
-                            if (mil != null) {
-                                val updated = _snapshot.value.copy(milStatus = mil, timestampMs = nowMs)
-                                _snapshot.value = updated
-                                evaluateAlerts(updated)
-                            }
-                        }
-
-                        val nextPid = scheduler.nextPid(nowMs, visibleDashboardPids, supported)
-                        if (nextPid == null) {
-                            delay(250L)
-                            continue
-                        }
-
-                        val outcome = session.readPid(nextPid)
-                        val afterMs = System.currentTimeMillis()
-                        val afterMonoMs = monotonicClockMs()
-
-                        if (outcome.value != null) {
-                            consecutiveSleepErrors = 0
-                            valueMap[nextPid] = outcome.value
-
-                            // Publish speed freshness only when the SPEED PID itself responded
-                            if (nextPid == ObdPidId.SPEED) {
-                                val speedInt = outcome.value.roundToInt().coerceAtLeast(0)
-                                _obdSpeedFlow.value = ObdSpeedReading(speedKmh = speedInt, timestampMs = afterMs)
-                            }
-
-                            // Compute derived Boost (bar) when MAP is present
-                            val mapVal = valueMap[ObdPidId.MAP_PRESSURE]
-                            if (mapVal != null) {
-                                val baro = valueMap[ObdPidId.BARO_PRESSURE] ?: 101.3
-                                valueMap[ObdPidId.BOOST_PRESSURE] = (mapVal - baro) / 100.0
-                            }
-
-                            val newSnap = _snapshot.value.copy(
-                                values = valueMap.toMap(),
-                                timestampMs = afterMs
-                            )
-                            val updatedTrip = synchronized(tripLock) {
-                                tripEngine.update(newSnap, latestVehicleProfile, afterMs)
-                            }
-                            _tripState.value = updatedTrip
-
-                            // Inject derived trip fuel values into snapshot so any slot can display them
-                            val enrichedValues = valueMap.toMutableMap()
-                            updatedTrip.instantKmPerL?.let { enrichedValues[ObdPidId.INSTANT_FUEL] = it }
-                            updatedTrip.averageKmPerL?.let { enrichedValues[ObdPidId.AVG_FUEL] = it }
-                            val finalSnap = newSnap.copy(values = enrichedValues)
-                            _snapshot.value = finalSnap
-
-                            evaluateAlerts(finalSnap)
-                            maybePersistTripSnapshot(afterMs)
-
-                            pollsInWindow++
-                            val elapsedWin = afterMonoMs - pollWindowStartMs
-                            if (elapsedWin >= 2_000L) {
-                                currentHz = pollsInWindow * 1000.0 / elapsedWin
-                                pollsInWindow = 0
-                                pollWindowStartMs = afterMonoMs
-                                _connectionState.value = ConnectionState.Streaming(
-                                    deviceName = deviceName,
-                                    isSimulator = transport.isSimulator,
-                                    protocolLabel = session.deviceInfo.protocolName,
-                                    fastCanMode = session.deviceInfo.fastCanSuffixEnabled,
-                                    pollHz = currentHz
-                                )
-                            }
-                        } else if (Elm327Parser.isIgnitionSleepingError(outcome.error)) {
-                            consecutiveSleepErrors++
-                            if (ConnectionPolicy.shouldEnterWaitingIgnition(consecutiveSleepErrors)) {
-                                _obdSpeedFlow.value = null
-                                synchronized(tripLock) { tripEngine.pauseSampling() }
-                                persistTripSnapshotNow()
-                                val wokeUp = runWaitingIgnitionLoop(session, deviceName)
-                                if (!wokeUp) {
-                                    transport.disconnect()
+                        // If ECU didn't respond to 0100 right away, enter WaitingIgnition instead of dropping BT
+                        if (supported.isEmpty()) {
+                            when (runWaitingIgnitionLoop(session, transport, deviceName)) {
+                                IgnitionWakeResult.CANCELLED -> {
+                                    runCatching { transport.disconnect() }
+                                    return@launch
+                                }
+                                IgnitionWakeResult.TIMED_OUT -> {
+                                    runCatching { transport.disconnect() }
                                     disconnect(DisconnectReason.IGNITION_TIMEOUT)
                                     return@launch
                                 }
-                                consecutiveSleepErrors = 0
-                                supported = session.discoverVehicleCapabilities()
-                                _deviceInfo.value = session.deviceInfo
-                                _supportedPids.value = supported
-                                _connectionState.value = ConnectionState.Streaming(
-                                    deviceName = deviceName,
-                                    isSimulator = transport.isSimulator,
-                                    protocolLabel = session.deviceInfo.protocolName,
-                                    fastCanMode = session.deviceInfo.fastCanSuffixEnabled,
-                                    pollHz = 0.0
-                                )
+                                IgnitionWakeResult.WOKE_UP -> Unit
                             }
+                            supported = session.discoverVehicleCapabilities()
+                            coroutineContext.ensureActive()
+                            if (!isSessionActive(session, transport)) {
+                                runCatching { transport.disconnect() }
+                                return@launch
+                            }
+                            _deviceInfo.value = session.deviceInfo
+                            _supportedPids.value = supported
                         }
 
-                        delay(if (transport.isSimulator) 35L else 15L)
-                    }
-                } catch (c: CancellationException) {
-                    runCatching { transport.disconnect() }
-                    throw c
-                } catch (e: ObdTransportException) {
-                    runCatching { transport.disconnect() }
-                    _obdSpeedFlow.value = null
-                    synchronized(tripLock) { tripEngine.pauseSampling() }
-                    persistTripSnapshotNow()
+                        // Active Streaming Loop
+                        var consecutiveSleepErrors = 0
+                        var pollWindowStartMs = monotonicClockMs()
+                        var pollsInWindow = 0
+                        var currentHz = 0.0
+                        val valueMap = mutableMapOf<ObdPidId, Double>()
 
-                    if (!isBluetoothReal) {
+                        _connectionState.value = ConnectionState.Streaming(
+                            deviceName = deviceName,
+                            isSimulator = transport.isSimulator,
+                            protocolLabel = session.deviceInfo.protocolName,
+                            fastCanMode = session.deviceInfo.fastCanSuffixEnabled,
+                            pollHz = 0.0
+                        )
+
+                        while (transport.isConnected) {
+                            coroutineContext.ensureActive()
+                            if (!isSessionActive(session, transport)) {
+                                runCatching { transport.disconnect() }
+                                return@launch
+                            }
+                            val nowMs = System.currentTimeMillis()
+
+                            // Periodic MIL check
+                            if (scheduler.shouldPollMil(nowMs, supported)) {
+                                val mil = session.readMilStatus()
+                                coroutineContext.ensureActive()
+                                if (!isSessionActive(session, transport)) {
+                                    runCatching { transport.disconnect() }
+                                    return@launch
+                                }
+                                scheduler.markMilPolled(nowMs)
+                                if (mil != null) {
+                                    val updated = _snapshot.value.copy(milStatus = mil, timestampMs = nowMs)
+                                    _snapshot.value = updated
+                                    evaluateAlerts(updated)
+                                }
+                            }
+
+                            val nextPid = scheduler.nextPid(nowMs, visibleDashboardPids, supported)
+                            if (nextPid == null) {
+                                delay(250L)
+                                continue
+                            }
+
+                            val outcome = session.readPid(nextPid)
+                            coroutineContext.ensureActive()
+                            if (!isSessionActive(session, transport)) {
+                                runCatching { transport.disconnect() }
+                                return@launch
+                            }
+                            val afterMs = System.currentTimeMillis()
+                            val afterMonoMs = monotonicClockMs()
+
+                            if (outcome.value != null) {
+                                consecutiveSleepErrors = 0
+                                valueMap[nextPid] = outcome.value
+
+                                // Publish speed freshness only when the SPEED PID itself responded
+                                if (nextPid == ObdPidId.SPEED) {
+                                    val speedInt = outcome.value.roundToInt().coerceAtLeast(0)
+                                    _obdSpeedFlow.value = ObdSpeedReading(speedKmh = speedInt, timestampMs = afterMs)
+                                }
+
+                                // Compute derived Boost (bar) when MAP is present
+                                val mapVal = valueMap[ObdPidId.MAP_PRESSURE]
+                                if (mapVal != null) {
+                                    val baro = valueMap[ObdPidId.BARO_PRESSURE] ?: 101.3
+                                    valueMap[ObdPidId.BOOST_PRESSURE] = (mapVal - baro) / 100.0
+                                }
+
+                                val newSnap = _snapshot.value.copy(
+                                    values = valueMap.toMap(),
+                                    timestampMs = afterMs
+                                )
+                                val updatedTrip = synchronized(tripLock) {
+                                    tripEngine.update(newSnap, latestVehicleProfile, afterMs)
+                                }
+                                _tripState.value = updatedTrip
+
+                                // Inject derived trip fuel values into snapshot so any slot can display them
+                                val enrichedValues = valueMap.toMutableMap()
+                                updatedTrip.instantKmPerL?.let { enrichedValues[ObdPidId.INSTANT_FUEL] = it }
+                                updatedTrip.averageKmPerL?.let { enrichedValues[ObdPidId.AVG_FUEL] = it }
+                                val finalSnap = newSnap.copy(values = enrichedValues)
+                                _snapshot.value = finalSnap
+
+                                evaluateAlerts(finalSnap)
+                                maybePersistTripSnapshot(afterMs)
+
+                                pollsInWindow++
+                                val elapsedWin = afterMonoMs - pollWindowStartMs
+                                if (elapsedWin >= 2_000L) {
+                                    currentHz = pollsInWindow * 1000.0 / elapsedWin
+                                    pollsInWindow = 0
+                                    pollWindowStartMs = afterMonoMs
+                                    _connectionState.value = ConnectionState.Streaming(
+                                        deviceName = deviceName,
+                                        isSimulator = transport.isSimulator,
+                                        protocolLabel = session.deviceInfo.protocolName,
+                                        fastCanMode = session.deviceInfo.fastCanSuffixEnabled,
+                                        pollHz = currentHz
+                                    )
+                                }
+                            } else if (Elm327Parser.isIgnitionSleepingError(outcome.error)) {
+                                consecutiveSleepErrors++
+                                if (ConnectionPolicy.shouldEnterWaitingIgnition(consecutiveSleepErrors)) {
+                                    _obdSpeedFlow.value = null
+                                    synchronized(tripLock) { tripEngine.pauseSampling() }
+                                    persistTripSnapshotNow()
+                                    when (runWaitingIgnitionLoop(session, transport, deviceName)) {
+                                        IgnitionWakeResult.CANCELLED -> {
+                                            runCatching { transport.disconnect() }
+                                            return@launch
+                                        }
+                                        IgnitionWakeResult.TIMED_OUT -> {
+                                            runCatching { transport.disconnect() }
+                                            disconnect(DisconnectReason.IGNITION_TIMEOUT)
+                                            return@launch
+                                        }
+                                        IgnitionWakeResult.WOKE_UP -> Unit
+                                    }
+                                    consecutiveSleepErrors = 0
+                                    supported = session.discoverVehicleCapabilities()
+                                    coroutineContext.ensureActive()
+                                    if (!isSessionActive(session, transport)) {
+                                        runCatching { transport.disconnect() }
+                                        return@launch
+                                    }
+                                    _deviceInfo.value = session.deviceInfo
+                                    _supportedPids.value = supported
+                                    _connectionState.value = ConnectionState.Streaming(
+                                        deviceName = deviceName,
+                                        isSimulator = transport.isSimulator,
+                                        protocolLabel = session.deviceInfo.protocolName,
+                                        fastCanMode = session.deviceInfo.fastCanSuffixEnabled,
+                                        pollHz = 0.0
+                                    )
+                                }
+                            }
+
+                            delay(if (transport.isSimulator) 35L else 15L)
+                        }
+                    } catch (c: CancellationException) {
+                        clearSessionIfCurrent(transport, session)
+                        runCatching { transport.disconnect() }
+                        throw c
+                    } catch (e: ObdTransportException) {
+                        val stillActive = isSessionActive(session, transport)
+                        clearSessionIfCurrent(transport, session)
+                        runCatching { transport.disconnect() }
+                        if (!stillActive) return@launch
+
+                        _obdSpeedFlow.value = null
+                        synchronized(tripLock) { tripEngine.pauseSampling() }
+                        persistTripSnapshotNow()
+
+                        if (!isBluetoothReal) {
+                            stopForegroundServiceIfRunning()
+                            pauseTripAndClearRuntime()
+                            lastDisconnectReason = DisconnectReason.ERROR
+                            _connectionState.value = ConnectionState.Error(e.message ?: "Erro no simulador.")
+                            return@launch
+                        }
+
+                        val nowMono = monotonicClockMs()
+                        if (outOfRangeSinceMonoMs == null) outOfRangeSinceMonoMs = nowMono
+                        val elapsedOutOfRange = nowMono - outOfRangeSinceMonoMs
+
+                        if (ConnectionPolicy.shouldStopServiceForOutOfRange(elapsedOutOfRange, !isAppInForeground)) {
+                            disconnect(DisconnectReason.OUT_OF_RANGE)
+                            return@launch
+                        }
+
+                        reconnectAttempt++
+                        val retryMs = ConnectionPolicy.reconnectDelayMs(reconnectAttempt)
+                        _connectionState.value = ConnectionState.Reconnecting(
+                            deviceName = deviceName,
+                            attempt = reconnectAttempt,
+                            nextRetrySec = (retryMs / 1000L).toInt()
+                        )
+                        delay(retryMs)
+                    } catch (e: Exception) {
+                        val stillActive = isSessionActive(session, transport)
+                        clearSessionIfCurrent(transport, session)
+                        runCatching { transport.disconnect() }
+                        if (!stillActive) return@launch
+
+                        stopForegroundServiceIfRunning()
+                        pauseTripAndClearRuntime()
                         lastDisconnectReason = DisconnectReason.ERROR
-                        _connectionState.value = ConnectionState.Error(e.message ?: "Erro no simulador.")
+                        _connectionState.value = ConnectionState.Error(e.message ?: "Erro inesperado na sessão OBD.")
                         return@launch
                     }
-
-                    val nowMono = monotonicClockMs()
-                    if (outOfRangeSinceMonoMs == null) outOfRangeSinceMonoMs = nowMono
-                    val elapsedOutOfRange = nowMono - outOfRangeSinceMonoMs
-
-                    if (ConnectionPolicy.shouldStopServiceForOutOfRange(elapsedOutOfRange, !isAppInForeground)) {
-                        disconnect(DisconnectReason.OUT_OF_RANGE)
-                        return@launch
-                    }
-
-                    reconnectAttempt++
-                    val retryMs = ConnectionPolicy.reconnectDelayMs(reconnectAttempt)
-                    _connectionState.value = ConnectionState.Reconnecting(
-                        deviceName = deviceName,
-                        attempt = reconnectAttempt,
-                        nextRetrySec = (retryMs / 1000L).toInt()
-                    )
-                    delay(retryMs)
-                } catch (e: Exception) {
-                    runCatching { transport.disconnect() }
-                    _obdSpeedFlow.value = null
-                    lastDisconnectReason = DisconnectReason.ERROR
-                    _connectionState.value = ConnectionState.Error(e.message ?: "Erro inesperado na sessão OBD.")
-                    return@launch
                 }
             }
+            connectionJob = newJob
         }
+    }
+
+    private enum class IgnitionWakeResult {
+        WOKE_UP,
+        TIMED_OUT,
+        CANCELLED
     }
 
     /**
      * Probes ignition gently (5s for first 2 min -> 15s thereafter) while BT remains connected.
-     * Returns true if ECU woke up, false if background 15-min battery protection triggered.
      */
-    private suspend fun runWaitingIgnitionLoop(session: Elm327Session, deviceName: String): Boolean {
+    private suspend fun runWaitingIgnitionLoop(
+        session: Elm327Session,
+        transport: ObdTransport,
+        deviceName: String
+    ): IgnitionWakeResult {
         _obdSpeedFlow.value = null
         val waitingStartedMonoMs = monotonicClockMs()
         while (true) {
+            coroutineContext.ensureActive()
+            if (!isSessionActive(session, transport)) return IgnitionWakeResult.CANCELLED
+
             val elapsed = monotonicClockMs() - waitingStartedMonoMs
             if (ConnectionPolicy.shouldStopServiceForIgnitionOff(elapsed, !isAppInForeground)) {
-                return false
+                return IgnitionWakeResult.TIMED_OUT
             }
 
             val probeDelayMs = ConnectionPolicy.ignitionProbeDelayMs(elapsed)
             val voltage = runCatching { session.readBatteryAtrvOnly() }.getOrNull()
+            coroutineContext.ensureActive()
+            if (!isSessionActive(session, transport)) return IgnitionWakeResult.CANCELLED
+
             if (voltage != null) {
                 val idleSnap = ObdSnapshot(
                     values = mapOf(ObdPidId.BATTERY_VOLTAGE to voltage, ObdPidId.RPM to 0.0),
@@ -682,15 +812,35 @@ class ObdRuntimeCoordinator(
             )
 
             delay(probeDelayMs)
+            coroutineContext.ensureActive()
+            if (!isSessionActive(session, transport)) return IgnitionWakeResult.CANCELLED
 
             if (session.probeIgnition()) {
-                return true
+                coroutineContext.ensureActive()
+                return if (isSessionActive(session, transport)) {
+                    IgnitionWakeResult.WOKE_UP
+                } else {
+                    IgnitionWakeResult.CANCELLED
+                }
             }
         }
     }
 
+    private fun pauseTripAndClearRuntime() {
+        synchronized(tripLock) { tripEngine.pauseSampling() }
+        persistTripSnapshotNow()
+        synchronized(alertLock) { alertEngine.clearAll() }
+        _activeAlerts.value = emptyList()
+        _obdSpeedFlow.value = null
+        alertOverlayController.dismissOverlay()
+    }
+
     private fun evaluateAlerts(snapshot: ObdSnapshot) {
         val result = synchronized(alertLock) {
+            val state = _connectionState.value
+            if (state is ConnectionState.Disconnected || state is ConnectionState.Error) {
+                return
+            }
             alertEngine.evaluate(snapshot, latestVehicleProfile, System.currentTimeMillis())
         }
         _activeAlerts.value = result.activeAlerts
@@ -702,6 +852,29 @@ class ObdRuntimeCoordinator(
                 onSilence = { type -> silenceAlert(type) }
             )
         }
+    }
+
+    private fun installSessionIfCurrent(
+        expectedJob: Job,
+        transport: ObdTransport,
+        session: Elm327Session
+    ): Boolean = synchronized(lifecycleLock) {
+        if (connectionJob !== expectedJob) return false
+        activeTransport = transport
+        activeSession = session
+        lastSession = session
+        true
+    }
+
+    private fun clearSessionIfCurrent(transport: ObdTransport, session: Elm327Session) {
+        synchronized(lifecycleLock) {
+            if (activeTransport === transport) activeTransport = null
+            if (activeSession === session) activeSession = null
+        }
+    }
+
+    private fun isSessionActive(session: Elm327Session, transport: ObdTransport): Boolean {
+        return activeSession === session && activeTransport === transport
     }
 
     private fun maybePersistTripSnapshot(nowMs: Long) {
@@ -719,12 +892,21 @@ class ObdRuntimeCoordinator(
     }
 
     private fun stopConnectionLoop() {
-        connectionJob?.cancel()
-        connectionJob = null
-        val oldTransport = activeTransport
-        activeTransport = null
-        scope.launch {
-            runCatching { oldTransport?.disconnect() }
+        synchronized(lifecycleLock) {
+            val previousCleanup = pendingCleanupJob
+            val previousJob = connectionJob
+            val previousTransport = activeTransport
+            connectionJob = null
+            activeTransport = null
+            activeSession = null
+            previousJob?.cancel()
+            if (previousCleanup != null || previousJob != null || previousTransport != null) {
+                pendingCleanupJob = scope.launch {
+                    previousCleanup?.join()
+                    runCatching { previousJob?.cancelAndJoin() }
+                    runCatching { previousTransport?.disconnect() }
+                }
+            }
         }
     }
 
