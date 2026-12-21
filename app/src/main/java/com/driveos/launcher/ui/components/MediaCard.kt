@@ -168,6 +168,7 @@ fun MediaCard(
                     useOemIcons = useOemIcons,
                     accent = animatedAccent,
                     onAccent = onAnimatedAccent,
+                    onOpenMusicApp = onOpenMusicApp,
                     onPlayIdleApp = onPlayIdleApp
                 )
             }
@@ -575,6 +576,7 @@ private fun IdleMediaContent(
     useOemIcons: Boolean,
     accent: Color,
     onAccent: Color,
+    onOpenMusicApp: () -> Unit,
     onPlayIdleApp: (String) -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
@@ -588,21 +590,29 @@ private fun IdleMediaContent(
         when {
             isNativeMusicIdle -> {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    NativeMusicIcon(
-                        useOemIcons = useOemIcons,
-                        size = 76.dp
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Música",
-                        color = palette.textPrimary,
-                        fontFamily = theme.uiFont,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = (20 * theme.scaleFactor).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(22.dp))
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable(onClick = onOpenMusicApp)
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        NativeMusicIcon(
+                            useOemIcons = useOemIcons,
+                            size = 76.dp
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Música",
+                            color = palette.textPrimary,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = (20 * theme.scaleFactor).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
                     Surface(
                         onClick = { onPlayIdleApp(LauncherSettings.NATIVE_MUSIC_TOKEN) },
                         shape = CircleShape,
@@ -641,32 +651,40 @@ private fun IdleMediaContent(
             }
             else -> {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (idleApp.icon != null || useOemIcons) {
-                        OemAppIcon(
-                            app = idleApp,
-                            useOemIcons = useOemIcons,
-                            size = 76.dp,
-                            modifier = Modifier.clip(RoundedCornerShape(18.dp))
-                        )
-                    } else {
-                        DefaultAlbumArt(
-                            accent = accent,
-                            modifier = Modifier
-                                .size(76.dp)
-                                .clip(RoundedCornerShape(18.dp))
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable(onClick = onOpenMusicApp)
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (idleApp.icon != null || useOemIcons) {
+                            OemAppIcon(
+                                app = idleApp,
+                                useOemIcons = useOemIcons,
+                                size = 76.dp,
+                                modifier = Modifier.clip(RoundedCornerShape(18.dp))
+                            )
+                        } else {
+                            DefaultAlbumArt(
+                                accent = accent,
+                                modifier = Modifier
+                                    .size(76.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = idleApp.label,
+                            color = palette.textPrimary,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = (20 * theme.scaleFactor).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = idleApp.label,
-                        color = palette.textPrimary,
-                        fontFamily = theme.uiFont,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = (20 * theme.scaleFactor).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(22.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                     Surface(
                         onClick = { onPlayIdleApp(idleApp.packageName) },
                         shape = CircleShape,

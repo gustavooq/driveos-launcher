@@ -1,5 +1,6 @@
 package com.driveos.launcher.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -80,6 +81,14 @@ fun FavoritesPage(
     }
     var menuSlot by remember { mutableStateOf<Int?>(null) }
     var movingFromSlot by remember { mutableStateOf<Int?>(null) }
+
+    BackHandler(enabled = movingFromSlot != null || menuSlot != null) {
+        if (movingFromSlot != null) {
+            movingFromSlot = null
+        } else {
+            menuSlot = null
+        }
+    }
 
     Column(
         modifier = Modifier

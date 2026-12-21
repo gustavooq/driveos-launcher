@@ -99,12 +99,15 @@ fun AppDrawerScreen(
     val displayApps = if (isOrganizing) localOrder else orderedApps
 
     BackHandler {
-        if (isOrganizing) {
-            onSaveCustomOrder(localOrder.map { it.componentName })
-            isOrganizing = false
-            selectedForSwap = null
-        } else {
-            onBack()
+        when {
+            showHideDialog -> showHideDialog = false
+            showIconSizeDialog -> showIconSizeDialog = false
+            isOrganizing -> {
+                onSaveCustomOrder(localOrder.map { it.componentName })
+                isOrganizing = false
+                selectedForSwap = null
+            }
+            else -> onBack()
         }
     }
 
