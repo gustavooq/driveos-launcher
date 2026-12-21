@@ -401,6 +401,16 @@ class MusicFeatureCoordinator(context: Context) : NativeMusicController {
         return tracks
     }
 
+    internal fun updateLibraryTracks(tracks: List<Track>) {
+        _libraryTracks.value = tracks
+        _state.update {
+            it.copy(
+                hasAudioPermission = hasAudioPermission(),
+                hasTracks = tracks.isNotEmpty() || it.trackId != null
+            )
+        }
+    }
+
     internal fun hydrateQueueWithRetries() {
         if (hydrationJob?.isActive == true) return
         hydrationJob = scope.launch {

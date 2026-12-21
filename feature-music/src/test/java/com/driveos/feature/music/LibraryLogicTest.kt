@@ -120,4 +120,24 @@ class LibraryLogicTest {
         assertEquals(2, musicLeaves.size)
         assertTrue(musicLeaves.all { it is TreeEntry.LeafFolderNode })
     }
+
+    @Test
+    fun aggregatesDuplicateFolderPathsAcrossStorages() {
+        val sample = listOf(
+            track(1, "A", folderPath = "Music", folderName = "Music", storageLabel = LibraryLogic.INTERNAL_STORAGE_LABEL),
+            track(2, "B", folderPath = "Music", folderName = "Music", storageLabel = LibraryLogic.INTERNAL_STORAGE_LABEL),
+            track(3, "C", folderPath = "Music", folderName = "Music", storageLabel = LibraryLogic.EXTERNAL_STORAGE_LABEL),
+            track(4, "D", folderPath = "Podcasts", folderName = "Podcasts", storageLabel = LibraryLogic.EXTERNAL_STORAGE_LABEL)
+        )
+        val rawFolders = LibraryLogic.groupAllDetectedFolders(sample)
+        assertEquals(3, rawFolders.size)
+
+        val aggregated = LibraryLogic.aggregateFoldersByPath(rawFolders)
+        assertEquals(2, aggregated.size)
+        assertEquals(listOf("Music", "Podcasts"), aggregated.map { it.path })
+
+        val music = aggregated.first { it.path == "Music" }
+        assertEquals(3, music.trackCount)
+        assertEquals("${LibraryLogic.EXTERNAL_STORAGE_LABEL} • ${LibraryLogic.INTERNAL_STORAGE_LABEL}", music.storageLabel)
+    }
 }

@@ -238,11 +238,7 @@ fun LibraryScreen(
                         modifier = Modifier.width(300.dp),
                         drawerContainerColor = palette.surface
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState())
-                        ) {
+                        Column(modifier = Modifier.fillMaxHeight()) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -282,52 +278,61 @@ fun LibraryScreen(
                             }
 
                             HorizontalDivider(color = palette.border.copy(alpha = 0.65f))
-                            Spacer(modifier = Modifier.height(8.dp))
 
-                            OemDrawerItem(
-                                label = "Painel",
-                                icon = Icons.Rounded.GridView,
-                                selected = false,
-                                onClick = {
-                                    scope.launch { drawerState.close() }
-                                    onBackToLauncher()
-                                }
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                Spacer(modifier = Modifier.height(8.dp))
 
-                            OemDrawerItem(
-                                label = "Buscar",
-                                icon = Icons.Rounded.Search,
-                                selected = state.isSearchOpen || state.searchQuery.isNotBlank(),
-                                onClick = {
-                                    scope.launch { drawerState.close() }
-                                    onToggleSearch()
-                                }
-                            )
-
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                                color = palette.border.copy(alpha = 0.5f)
-                            )
-
-                            LibraryTab.entries.forEach { tab ->
-                                val selected = state.libraryTab == tab
                                 OemDrawerItem(
-                                    label = tab.label,
-                                    icon = tabIcon(tab, selected),
-                                    selected = selected,
-                                    badgeCount = if (tab == LibraryTab.FAVORITES && state.favoriteIds.isNotEmpty()) {
-                                        state.favoriteIds.size
-                                    } else {
-                                        null
-                                    },
+                                    label = "Painel",
+                                    icon = Icons.Rounded.GridView,
+                                    selected = false,
                                     onClick = {
                                         scope.launch { drawerState.close() }
-                                        onSelectTab(tab)
+                                        onBackToLauncher()
                                     }
                                 )
+
+                                OemDrawerItem(
+                                    label = "Buscar",
+                                    icon = Icons.Rounded.Search,
+                                    selected = state.isSearchOpen || state.searchQuery.isNotBlank(),
+                                    onClick = {
+                                        scope.launch { drawerState.close() }
+                                        onToggleSearch()
+                                    }
+                                )
+
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                    color = palette.border.copy(alpha = 0.5f)
+                                )
+
+                                LibraryTab.entries.forEach { tab ->
+                                    val selected = state.libraryTab == tab
+                                    OemDrawerItem(
+                                        label = tab.label,
+                                        icon = tabIcon(tab, selected),
+                                        selected = selected,
+                                        badgeCount = if (tab == LibraryTab.FAVORITES && state.favoriteIds.isNotEmpty()) {
+                                            state.favoriteIds.size
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            scope.launch { drawerState.close() }
+                                            onSelectTab(tab)
+                                        }
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
                             }
 
-                            Spacer(modifier = Modifier.weight(1f))
                             HorizontalDivider(
                                 modifier = Modifier.padding(vertical = 6.dp),
                                 color = palette.border.copy(alpha = 0.65f)
@@ -371,12 +376,10 @@ private fun OemSideRail(
             .width(railWidth)
             .fillMaxHeight()
             .background(palette.surface)
-            .verticalScroll(rememberScrollState())
             .padding(vertical = 10.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Prominent launcher return button at top of OEM side rail
+        // Prominent launcher return button pinned at top of OEM side rail
         Surface(
             onClick = onBackToLauncher,
             shape = RoundedCornerShape(16.dp),
@@ -410,30 +413,38 @@ private fun OemSideRail(
         }
 
         HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             color = palette.border.copy(alpha = 0.65f)
         )
 
-        OemRailButton(
-            label = "Buscar",
-            icon = Icons.Rounded.Search,
-            selected = isSearchActive,
-            onClick = onToggleSearch
-        )
-
-        LibraryTab.entries.forEach { tab ->
-            val selected = selectedTab == tab
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             OemRailButton(
-                label = tab.label,
-                icon = tabIcon(tab, selected),
-                selected = selected,
-                onClick = { onSelectTab(tab) }
+                label = "Buscar",
+                icon = Icons.Rounded.Search,
+                selected = isSearchActive,
+                onClick = onToggleSearch
             )
+
+            LibraryTab.entries.forEach { tab ->
+                val selected = selectedTab == tab
+                OemRailButton(
+                    label = tab.label,
+                    icon = tabIcon(tab, selected),
+                    selected = selected,
+                    onClick = { onSelectTab(tab) }
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
         HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             color = palette.border.copy(alpha = 0.65f)
         )
 

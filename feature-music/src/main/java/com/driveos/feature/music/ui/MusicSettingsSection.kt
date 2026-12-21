@@ -59,6 +59,7 @@ import com.driveos.core.ui.components.OemSectionTitle
 import com.driveos.core.ui.components.OemSegmentedControl
 import com.driveos.core.ui.components.OemSettingRow
 import com.driveos.core.ui.theme.LocalDriveOsTheme
+import com.driveos.feature.music.data.LibraryLogic
 import com.driveos.feature.music.model.FolderViewMode
 import com.driveos.feature.music.model.MusicFolder
 
@@ -108,10 +109,10 @@ fun MusicSettingsSection(
     }
 
     val detectedByPath = remember(state.allDetectedFolders) {
-        state.allDetectedFolders.associateBy { it.path }
+        LibraryLogic.aggregateFoldersByPath(state.allDetectedFolders).associateBy { it.path }
     }
-    val visibleToHide = remember(state.allDetectedFolders, settings.hiddenFolders) {
-        state.allDetectedFolders.filterNot { it.path in settings.hiddenFolders }
+    val visibleToHide = remember(detectedByPath, settings.hiddenFolders) {
+        detectedByPath.values.filterNot { it.path in settings.hiddenFolders }
     }
     val hiddenFoldersList = remember(detectedByPath, settings.hiddenFolders) {
         settings.hiddenFolders.sorted().map { path ->
@@ -445,7 +446,11 @@ fun MusicSettingsSection(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = folder.path,
+                                            text = if (folder.storageLabel.isNotBlank()) {
+                                                "${folder.path} • ${folder.storageLabel}"
+                                            } else {
+                                                folder.path
+                                            },
                                             fontFamily = theme.uiFont,
                                             fontSize = (12 * s).coerceAtMost(16f).sp,
                                             color = palette.textSecondary,

@@ -15,6 +15,7 @@ import com.driveos.feature.music.model.LibraryDrillDown
 import com.driveos.feature.music.model.LibraryTab
 import com.driveos.feature.music.model.MusicFolder
 import com.driveos.feature.music.model.MusicSettings
+import com.driveos.feature.music.model.SavedPlaybackSession
 import com.driveos.feature.music.model.SortOrder
 import com.driveos.feature.music.model.Track
 import com.driveos.feature.music.playback.PlaybackUiState
@@ -62,12 +63,14 @@ class MusicFeatureViewModel(application: Application) : AndroidViewModel(applica
 
     private var latestPlayback: PlaybackUiState = PlaybackUiState()
     private var latestSnapshot: NativeMusicSnapshot = coordinator.state.value
+    private var restoredSessionMeta: SavedPlaybackSession? = null
+    private var hasUserSelectedContext: Boolean = false
 
     private val _uiState = MutableStateFlow(
         MusicUiState(
             hasPermission = latestSnapshot.hasAudioPermission,
-            playback = mergeSnapshotFallback(latestPlayback, latestSnapshot),
-            playerAccentColor = resolveAccentColor(latestPlayback, latestSnapshot)
+            playback = MusicSessionUiResolver.mergeSnapshotFallback(latestPlayback, latestSnapshot, restoredSessionMeta),
+            playerAccentColor = MusicSessionUiResolver.resolveAccentColor(latestPlayback, latestSnapshot)
         )
     )
     val uiState: StateFlow<MusicUiState> = _uiState.asStateFlow()
@@ -102,8 +105,8 @@ class MusicFeatureViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             coordinator.state.collectLatest { snapshot ->
                 latestSnapshot = snapshot
-                val merged = mergeSnapshotFallback(latestPlayback, snapshot)
-                val accent = resolveAccentColor(latestPlayback, snapshot)
+                val merged = MusicSessionUiResolver.mergeSnapshotFallback(latestPlayback, snapshot, restoredSessionMeta)
+                val accent = MusicSessionUiResolver.resolveAccentColor(latestPlayback, snapshot)
                 _uiState.update { current ->
                     current.copy(
                         playback = merged,
@@ -121,8 +124,8 @@ class MusicFeatureViewModel(application: Application) : AndroidViewModel(applica
         playbackCollectJob = viewModelScope.launch {
             controller.state.collectLatest { playback ->
                 latestPlayback = playback
-                val merged = mergeSnapshotFallback(playback, latestSnapshot)
-                val accent = resolveAccentColor(playback, latestSnapshot)
+                val merged = MusicSessionUiResolver.mergeSnapshotFallback(playback, latestSnapshot, restoredSessionMeta)
+                val accent = MusicSessionUiResolver.resolveAccentColor(playback, latestSnapshot)
                 _uiState.update { current ->
                     current.copy(
                         playback = merged,
@@ -155,6 +158,7 @@ class MusicFeatureViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
             val tracks = coordinator.ensureLibraryLoaded()
+            coordinator.updateLibraryTracks(tracks)
             _uiState.update { recompute(it.copy(allRawTracks = tracks, isLoading = false)) }
         }
     }
@@ -165,6 +169,7 @@ class MusicFeatureViewModel(application: Application) : AndroidViewModel(applica
             audioRepo.observeAudioChanges().collectLatest {
                 if (_uiState.value.hasPermission) {
                     val tracks = audioRepo.loadAllTracks()
+                    coordinator.updateLibraryTracks(tracks)
                     _uiState.update { recompute(it.copy(allRawTracks = tracks, isLoading = false)) }
                 }
             }
@@ -185,22 +190,18 @@ class MusicFeatureViewModel(application: Application) : AndroidViewModel(applica
             }
             MusicEntryScreen.AUTO -> {
                 routingJob = viewModelScope.launch {
-                    val current = _uiState.value
-                    val hasImmediateTrack = latestPlayback.isPlaying ||
-                        latestPlayback.currentTrackId != null ||
-                        latestSnapshot.isPrepared ||
-                        latestSnapshot.isFromCache ||
-                        latestSnapshot.trackId != null
-                    if (hasImmediateTrack) {
+                    val hasActivePlayback = latestPlayback.isPlaying || latestPlayback.currentTrackId != null
+                    if (hasActivePlayback) {
                         _uiState.update { it.copy(currentScreen = AppScreen.PLAYER) }
-                        if (current.contextLabel.isBlank()) {
+                        if (!hasUserSelectedContext) {
                             val saved = prefsRepo.getSavedSession()
-                            if (saved.contextLabel.isNotBlank()) {
-                                coordinator.setContextLabel(saved.contextLabel)
-                                _uiState.update { it.copy(contextLabel = saved.contextLabel) }
-                            }
+                            applyRestoredSessionMeta(saved)
                         }
                         return@launch
+                    }
+                    val hasCached = latestSnapshot.isFromCache || latestSnapshot.trackId != null
+                    if (hasCached) {
+                        _uiState.update { it.copy(currentScreen = AppScreen.PLAYER) }
                     }
                     restoreIdleSessionIfNeeded(routeToPlayerIfFound = true)
                 }
@@ -208,12 +209,25 @@ class MusicFeatureViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    private fun applyRestoredSessionMeta(saved: SavedPlaybackSession) {
+        restoredSessionMeta = saved
+        val resolvedLabel = MusicSessionUiResolver.resolveRestoredContextLabel(
+            currentLabel = _uiState.value.contextLabel,
+            savedLabel = saved.contextLabel,
+            hasUserSelectedContext = hasUserSelectedContext
+        )
+        coordinator.setContextLabel(resolvedLabel)
+        _uiState.update { current ->
+            current.copy(
+                contextLabel = resolvedLabel,
+                playback = MusicSessionUiResolver.mergeSnapshotFallback(latestPlayback, latestSnapshot, saved)
+            )
+        }
+    }
+
     private suspend fun restoreIdleSessionIfNeeded(routeToPlayerIfFound: Boolean) {
         val saved = prefsRepo.getSavedSession()
-        if (saved.contextLabel.isNotBlank()) {
-            coordinator.setContextLabel(saved.contextLabel)
-            _uiState.update { it.copy(contextLabel = saved.contextLabel) }
-        }
+        applyRestoredSessionMeta(saved)
 
         val hasActive = latestPlayback.isPlaying || latestPlayback.currentTrackId != null
         if (hasActive) {
@@ -330,6 +344,7 @@ class MusicFeatureViewModel(application: Application) : AndroidViewModel(applica
     // Playback actions routed through the shared coordinator
     fun playFromContext(tracks: List<Track>, startIndex: Int, contextLabel: String) {
         if (tracks.isEmpty()) return
+        hasUserSelectedContext = true
         coordinator.setContextLabel(contextLabel)
         _uiState.update {
             it.copy(
@@ -365,7 +380,14 @@ class MusicFeatureViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun jumpToQueueIndex(index: Int) {
-        coordinator.playbackController.jumpToQueueIndex(index)
+        if (latestPlayback.queueTrackIds.isNotEmpty()) {
+            coordinator.playbackController.jumpToQueueIndex(index)
+            return
+        }
+        val fallbackQueue = tracksForQueue(_uiState.value.playback.queueTrackIds)
+        if (fallbackQueue.isNotEmpty() && index in fallbackQueue.indices) {
+            playFromContext(fallbackQueue, index, _uiState.value.contextLabel)
+        }
     }
 
     fun toggleFavorite(trackId: Long) {
@@ -414,36 +436,79 @@ class MusicFeatureViewModel(application: Application) : AndroidViewModel(applica
         ownedCoordinator?.release()
         super.onCleared()
     }
+}
 
-    private fun mergeSnapshotFallback(
+internal object MusicSessionUiResolver {
+    fun resolveRestoredContextLabel(
+        currentLabel: String,
+        savedLabel: String,
+        hasUserSelectedContext: Boolean
+    ): String {
+        if (hasUserSelectedContext) return currentLabel
+        return savedLabel.ifBlank { currentLabel }
+    }
+
+    fun mergeSnapshotFallback(
         playback: PlaybackUiState,
-        snapshot: NativeMusicSnapshot
+        snapshot: NativeMusicSnapshot,
+        savedSession: SavedPlaybackSession? = null
     ): PlaybackUiState {
         if (playback.currentTrackId != null) {
-            return if (
+            val trackId = playback.currentTrackId
+            val artwork = if (
                 playback.artworkUri.isNullOrBlank() &&
                 !snapshot.artworkUri.isNullOrBlank() &&
-                snapshot.trackId == playback.currentTrackId
+                snapshot.trackId == trackId
             ) {
-                playback.copy(artworkUri = snapshot.artworkUri)
+                snapshot.artworkUri
             } else {
-                playback
+                playback.artworkUri
             }
+            val duration = if (playback.durationMs <= 0L) {
+                savedSession?.cachedTrack?.takeIf { it.trackId == trackId }?.durationMs ?: 0L
+            } else {
+                playback.durationMs
+            }
+            val queueIds = if (playback.queueTrackIds.isEmpty() && savedSession?.trackId == trackId) {
+                savedSession.queueTrackIds
+            } else {
+                playback.queueTrackIds
+            }
+            val queueIndex = if (playback.currentQueueIndex < 0 && queueIds.isNotEmpty()) {
+                queueIds.indexOf(trackId)
+            } else {
+                playback.currentQueueIndex
+            }
+            return playback.copy(
+                artworkUri = artwork,
+                durationMs = duration,
+                queueTrackIds = queueIds,
+                currentQueueIndex = queueIndex
+            )
         }
-        if (snapshot.trackId == null) return playback
+        val trackId = snapshot.trackId ?: return playback
+        val matchingSaved = savedSession?.takeIf { it.trackId == trackId || it.cachedTrack?.trackId == trackId }
+        val fallbackDuration = matchingSaved?.cachedTrack?.takeIf { it.trackId == trackId }?.durationMs ?: 0L
+        val fallbackQueue = matchingSaved?.queueTrackIds.orEmpty()
         return playback.copy(
             isFromCache = snapshot.isFromCache,
-            currentTrackId = snapshot.trackId,
+            currentTrackId = trackId,
             title = snapshot.title,
             artist = snapshot.artist,
             album = snapshot.album,
             contentUri = snapshot.contentUri,
             artworkUri = snapshot.artworkUri,
-            isPlaying = snapshot.isPlaying
+            isPlaying = snapshot.isPlaying,
+            positionMs = matchingSaved?.takeIf { it.trackId == trackId }?.positionMs?.coerceAtLeast(0L) ?: 0L,
+            durationMs = fallbackDuration,
+            shuffleEnabled = matchingSaved?.shuffleEnabled ?: playback.shuffleEnabled,
+            repeatMode = matchingSaved?.repeatMode ?: playback.repeatMode,
+            queueTrackIds = fallbackQueue,
+            currentQueueIndex = fallbackQueue.indexOf(trackId)
         )
     }
 
-    private fun resolveAccentColor(
+    fun resolveAccentColor(
         playback: PlaybackUiState,
         snapshot: NativeMusicSnapshot
     ): Int? {

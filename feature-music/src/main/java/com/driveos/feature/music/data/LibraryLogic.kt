@@ -145,6 +145,33 @@ object LibraryLogic {
         return groupFolders(nonSystem)
     }
 
+    /**
+     * Aggregates folders sharing the same relative path across storages (e.g., internal + USB),
+     * matching hidden-folder persistence which is keyed by path.
+     */
+    fun aggregateFoldersByPath(folders: List<MusicFolder>): List<MusicFolder> {
+        return folders
+            .groupBy { it.path }
+            .values
+            .map { group ->
+                val first = group.first()
+                val storages = group
+                    .map { it.storageLabel }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .sortedWith(String.CASE_INSENSITIVE_ORDER)
+                    .joinToString(" • ")
+                first.copy(
+                    storageLabel = storages,
+                    trackCount = group.sumOf { it.trackCount }
+                )
+            }
+            .sortedWith(
+                compareBy<MusicFolder, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.path }
+            )
+    }
+
     fun groupAlbums(tracks: List<Track>): List<AlbumGroup> {
         return tracks
             .groupBy { it.album }

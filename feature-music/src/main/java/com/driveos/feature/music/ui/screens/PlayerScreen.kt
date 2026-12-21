@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -113,7 +114,14 @@ fun PlayerScreen(
     val topGradientColor = remember(state.playerAccentColor, isDark, baseBg) {
         val raw = state.playerAccentColor?.let(::Color) ?: baseBg
         if (isDark) {
-            lerp(raw, Color(0xFF0A0C10), 0.44f)
+            val darkAnchor = Color(0xFF0A0C10)
+            var fraction = 0.70f
+            var blended = lerp(raw, darkAnchor, fraction)
+            while (blended.luminance() > 0.10f && fraction < 1f) {
+                fraction = (fraction + 0.06f).coerceAtMost(1f)
+                blended = lerp(raw, darkAnchor, fraction)
+            }
+            blended
         } else {
             lerp(raw, Color.White, 0.72f)
         }
@@ -130,7 +138,7 @@ fun PlayerScreen(
     }
 
     val onMain = if (useGradient && isDark) Color.White else palette.textPrimary
-    val onSub = if (useGradient && isDark) Color.White.copy(alpha = 0.74f) else palette.textSecondary
+    val onSub = if (useGradient && isDark) Color.White.copy(alpha = 0.78f) else palette.textSecondary
     val playBg = if (useGradient && isDark) Color.White else theme.accent
     val playFg = contrastingTextColor(playBg)
     val favColor = if (isDark) Color(0xFFFF6B8A) else Color(0xFFD92652)
