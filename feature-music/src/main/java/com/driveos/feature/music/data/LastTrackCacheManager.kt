@@ -25,10 +25,12 @@ class LastTrackCacheManager(
     fun cacheAudioStream(
         extension: String,
         sourceSizeBytes: Long?,
+        isCancelled: () -> Boolean = { false },
         openInput: () -> InputStream?
     ): File? = synchronized(audioLock) {
         if (maxFileBytes <= 0L) return null
         if (sourceSizeBytes != null && sourceSizeBytes > maxFileBytes) return null
+        if (isCancelled()) return null
         if (!ensureCacheDir()) return null
 
         val safeExt = sanitizeExtension(extension)
@@ -42,12 +44,14 @@ class LastTrackCacheManager(
                 FileOutputStream(tempFile, false).use { output ->
                     val buffer = ByteArray(COPY_BUFFER_BYTES)
                     while (true) {
+                        if (isCancelled()) return null
                         val read = stream.read(buffer)
                         if (read == -1) break
                         if (read == 0) continue
                         if (read.toLong() > maxFileBytes - totalBytes) {
                             return null
                         }
+                        if (isCancelled()) return null
                         output.write(buffer, 0, read)
                         totalBytes += read
                     }
@@ -55,7 +59,7 @@ class LastTrackCacheManager(
                 }
             }
 
-            if (totalBytes <= 0L) return null
+            if (totalBytes <= 0L || isCancelled()) return null
 
             moveAtomically(tempFile, targetFile)
             deleteOtherAudioFiles(keepFileName = targetFile.name)

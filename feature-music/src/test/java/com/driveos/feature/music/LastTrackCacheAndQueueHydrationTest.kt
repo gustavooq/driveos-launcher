@@ -272,5 +272,83 @@ class LastTrackCacheAndQueueHydrationTest {
                 externalMediaPlaying = true
             )
         )
+        assertFalse(
+            WakeAutoPlayDecider.shouldAutoPlay(
+                autoPlayEnabled = true,
+                hasValidCache = true,
+                externalMediaPlaying = false,
+                wakeAlreadyInFlight = true
+            )
+        )
+    }
+
+    @Test
+    fun cacheAudioStreamAbortsWhenCancelledMidStreamOrBeforeMoveWithoutTouchingPriorCache() {
+        val cacheDir = tempFolder.newFolder("audio-cache-cancelled")
+        val manager = LastTrackCacheManager(cacheDir)
+        val initialPayload = ByteArray(512) { 0x33 }
+        val validFile = manager.cacheAudioStream("flac", initialPayload.size.toLong()) {
+            ByteArrayInputStream(initialPayload)
+        }
+        assertNotNull(validFile)
+
+        // Cancelled mid-stream after emitting first chunk
+        var cancelledMidStream = false
+        val chunkedStream = object : InputStream() {
+            private var reads = 0
+            override fun read(): Int = -1
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                return when (reads++) {
+                    0 -> {
+                        val size = minOf(len, 128)
+                        for (i in 0 until size) b[off + i] = 0x77
+                        cancelledMidStream = true
+                        size
+                    }
+                    else -> {
+                        val size = minOf(len, 128)
+                        for (i in 0 until size) b[off + i] = 0x77
+                        size
+                    }
+                }
+            }
+        }
+        val midStreamResult = manager.cacheAudioStream(
+            extension = "mp3",
+            sourceSizeBytes = 256L,
+            openInput = { chunkedStream },
+            isCancelled = { cancelledMidStream }
+        )
+        assertNull(midStreamResult)
+        assertEquals(listOf("active_track.flac"), cacheDir.listFiles().orEmpty().map(File::getName))
+        assertArrayEquals(initialPayload, validFile!!.readBytes())
+
+        // Cancelled right after EOF, immediately before atomic move
+        var readCount = 0
+        var eofReturned = false
+        val eofCancelStream = object : InputStream() {
+            override fun read(): Int = -1
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (readCount == 0) {
+                    readCount++
+                    val size = minOf(len, 128)
+                    for (i in 0 until size) b[off + i] = 0x44
+                    return size
+                }
+                eofReturned = true
+                return -1
+            }
+        }
+        val beforeMoveResult = manager.cacheAudioStream(
+            extension = "mp3",
+            sourceSizeBytes = 128L,
+            openInput = { eofCancelStream },
+            isCancelled = { eofReturned }
+        )
+        assertNull(beforeMoveResult)
+        val remainingFiles = cacheDir.listFiles().orEmpty().toList()
+        assertEquals(listOf("active_track.flac"), remainingFiles.map(File::getName))
+        assertTrue(remainingFiles.none { it.name.endsWith(".tmp") })
+        assertArrayEquals(initialPayload, validFile.readBytes())
     }
 }

@@ -61,6 +61,7 @@ object WakeAutoPlayDecider {
     fun shouldAutoPlay(
         autoPlayEnabled: Boolean,
         hasValidCache: Boolean,
-        externalMediaPlaying: Boolean
-    ): Boolean = autoPlayEnabled && hasValidCache && !externalMediaPlaying
+        externalMediaPlaying: Boolean,
+        wakeAlreadyInFlight: Boolean = false
+    ): Boolean = autoPlayEnabled && hasValidCache && !externalMediaPlaying && !wakeAlreadyInFlight
 }

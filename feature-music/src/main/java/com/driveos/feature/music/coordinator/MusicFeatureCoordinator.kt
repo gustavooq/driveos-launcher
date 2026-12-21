@@ -95,6 +95,8 @@ class MusicFeatureCoordinator(context: Context) : NativeMusicController {
     private var lastSessionPersistElapsedMs: Long = 0L
 
     private var lastCacheRequestedTrackId: Long? = null
+    private var wakeAutoPlayInFlight = false
+    private var wakeInFlightTimeoutJob: Job? = null
     private var wakeJob: Job? = null
     private var hydrationJob: Job? = null
     private var cacheTrackJob: Job? = null
@@ -150,6 +152,7 @@ class MusicFeatureCoordinator(context: Context) : NativeMusicController {
     }
 
     override fun togglePlayPause() {
+        clearWakeAutoPlayInFlight()
         val controller = _playbackController
         if (controller != null && controller.state.value.let { it.isConnected && it.queueTrackIds.isNotEmpty() }) {
             controller.togglePlayPause()
@@ -221,6 +224,7 @@ class MusicFeatureCoordinator(context: Context) : NativeMusicController {
                 )
             ) {
                 is ResumptionPlan.LibraryQueue -> {
+                    clearWakeAutoPlayInFlight()
                     playbackController.playResumedQueue(
                         tracks = plan.tracks,
                         startIndex = plan.startIndex,
@@ -268,6 +272,7 @@ class MusicFeatureCoordinator(context: Context) : NativeMusicController {
             )
         ) {
             is ResumptionPlan.LibraryQueue -> {
+                clearWakeAutoPlayInFlight()
                 playbackController.playResumedQueue(
                     tracks = plan.tracks,
                     startIndex = plan.startIndex,
@@ -287,7 +292,7 @@ class MusicFeatureCoordinator(context: Context) : NativeMusicController {
     }
 
     override fun onDeviceBootOrWake(externalMediaCurrentlyPlaying: Boolean) {
-        if (wakeJob?.isActive == true) return
+        if (wakeJob?.isActive == true || wakeAutoPlayInFlight) return
         if (_playbackController?.state?.value?.isPlaying == true) return
 
         wakeJob = scope.launch {
@@ -307,15 +312,37 @@ class MusicFeatureCoordinator(context: Context) : NativeMusicController {
             val shouldAutoPlay = WakeAutoPlayDecider.shouldAutoPlay(
                 autoPlayEnabled = settings.autoPlayOnWake,
                 hasValidCache = cached != null && validAudio != null,
-                externalMediaPlaying = externalMediaCurrentlyPlaying
+                externalMediaPlaying = externalMediaCurrentlyPlaying,
+                wakeAlreadyInFlight = wakeAutoPlayInFlight
             )
             if (!shouldAutoPlay || cached == null) return@launch
             if (_playbackController?.state?.value?.isPlaying == true) return@launch
 
             val validCached = cached.copy(cachedArtworkPath = validArtwork)
-            startCachedPlayback(validCached, safeStartPositionForCache(session, validCached), session)
-            hydrateQueueWithRetries()
+            markWakeAutoPlayInFlight()
+            try {
+                startCachedPlayback(validCached, safeStartPositionForCache(session, validCached), session)
+                hydrateQueueWithRetries()
+            } catch (error: Throwable) {
+                clearWakeAutoPlayInFlight()
+                throw error
+            }
         }
+    }
+
+    private fun markWakeAutoPlayInFlight() {
+        wakeAutoPlayInFlight = true
+        wakeInFlightTimeoutJob?.cancel()
+        wakeInFlightTimeoutJob = scope.launch {
+            delay(WAKE_IN_FLIGHT_TIMEOUT_MS)
+            wakeAutoPlayInFlight = false
+        }
+    }
+
+    private fun clearWakeAutoPlayInFlight() {
+        wakeAutoPlayInFlight = false
+        wakeInFlightTimeoutJob?.cancel()
+        wakeInFlightTimeoutJob = null
     }
 
     private fun safeStartPositionForCache(
@@ -476,6 +503,9 @@ class MusicFeatureCoordinator(context: Context) : NativeMusicController {
 
     private fun onPlaybackStateUpdated(uiState: PlaybackUiState) {
         val trackId = uiState.currentTrackId
+        if (uiState.isPlaying || (!uiState.isFromCache && trackId != null)) {
+            clearWakeAutoPlayInFlight()
+        }
         if (trackId != currentMetaTrackId) {
             val cached = loadedCachedMeta
             if (uiState.isFromCache && cached != null && cached.trackId == trackId) {
@@ -609,7 +639,8 @@ class MusicFeatureCoordinator(context: Context) : NativeMusicController {
             val cachedAudioFile = lastTrackCacheManager.cacheAudioStream(
                 extension = extension,
                 sourceSizeBytes = sourceSizeBytes,
-                openInput = { runCatching { appContext.contentResolver.openInputStream(contentUri) }.getOrNull() }
+                openInput = { runCatching { appContext.contentResolver.openInputStream(contentUri) }.getOrNull() },
+                isCancelled = { !isActive }
             ) ?: return@launch
 
             if (!isActive) return@launch
@@ -723,6 +754,7 @@ class MusicFeatureCoordinator(context: Context) : NativeMusicController {
     }
 
     fun release() {
+        clearWakeAutoPlayInFlight()
         wakeJob?.cancel()
         hydrationJob?.cancel()
         cacheTrackJob?.cancel()
@@ -737,6 +769,7 @@ class MusicFeatureCoordinator(context: Context) : NativeMusicController {
         private const val ARTWORK_CACHE_SIZE_PX = 512
         private const val ARTWORK_JPEG_QUALITY = 82
         private const val SESSION_PERSIST_INTERVAL_MS = 5_000L
+        private const val WAKE_IN_FLIGHT_TIMEOUT_MS = 15_000L
         private val HYDRATION_RETRY_DELAYS_MS = listOf(0L, 2_000L, 5_000L, 10_000L, 18_000L)
     }
 }
