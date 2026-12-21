@@ -5,6 +5,7 @@ import com.driveos.feature.music.model.Track
 import com.driveos.feature.music.playback.QueueHydrationPlanner
 import com.driveos.feature.music.playback.QueueStitchPlan
 import com.driveos.feature.music.playback.WakeAutoPlayDecider
+import com.driveos.feature.music.playback.WakeAutoPlayGuard
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
@@ -350,5 +351,60 @@ class LastTrackCacheAndQueueHydrationTest {
         assertEquals(listOf("active_track.flac"), remainingFiles.map(File::getName))
         assertTrue(remainingFiles.none { it.name.endsWith(".tmp") })
         assertArrayEquals(initialPayload, validFile.readBytes())
+    }
+
+    @Test
+    fun wakeAutoPlayGuardTracksLifecycleAndExpiresAfterTimeout() {
+        val guard = WakeAutoPlayGuard(timeoutMs = 15_000L)
+
+        // Initially not in flight -> wake auto-play allowed
+        assertFalse(guard.isInFlight(1_000L))
+        assertTrue(
+            WakeAutoPlayDecider.shouldAutoPlay(
+                autoPlayEnabled = true,
+                hasValidCache = true,
+                externalMediaPlaying = false,
+                wakeAlreadyInFlight = guard.isInFlight(1_000L)
+            )
+        )
+
+        // Marked started -> duplicate wake blocked until cleared or expired
+        guard.markStarted(1_000L)
+        assertTrue(guard.isInFlight(1_000L))
+        assertTrue(guard.isInFlight(15_999L))
+        assertFalse(
+            WakeAutoPlayDecider.shouldAutoPlay(
+                autoPlayEnabled = true,
+                hasValidCache = true,
+                externalMediaPlaying = false,
+                wakeAlreadyInFlight = guard.isInFlight(15_999L)
+            )
+        )
+
+        // Cleared on playback start, source/manual change, or async failure
+        guard.clear()
+        assertFalse(guard.isInFlight(2_000L))
+        assertTrue(
+            WakeAutoPlayDecider.shouldAutoPlay(
+                autoPlayEnabled = true,
+                hasValidCache = true,
+                externalMediaPlaying = false,
+                wakeAlreadyInFlight = guard.isInFlight(2_000L)
+            )
+        )
+
+        // Expires automatically after timeoutMs and stays cleared
+        guard.markStarted(20_000L)
+        assertTrue(guard.isInFlight(34_999L))
+        assertFalse(guard.isInFlight(35_000L))
+        assertFalse(guard.isInFlight(20_500L))
+        assertTrue(
+            WakeAutoPlayDecider.shouldAutoPlay(
+                autoPlayEnabled = true,
+                hasValidCache = true,
+                externalMediaPlaying = false,
+                wakeAlreadyInFlight = guard.isInFlight(35_000L)
+            )
+        )
     }
 }

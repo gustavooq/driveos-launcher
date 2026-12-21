@@ -65,3 +65,34 @@ object WakeAutoPlayDecider {
         wakeAlreadyInFlight: Boolean = false
     ): Boolean = autoPlayEnabled && hasValidCache && !externalMediaPlaying && !wakeAlreadyInFlight
 }
+
+class WakeAutoPlayGuard(
+    private val timeoutMs: Long = DEFAULT_TIMEOUT_MS
+) {
+    private var startedAtMs: Long? = null
+
+    @Synchronized
+    fun markStarted(nowMs: Long) {
+        startedAtMs = nowMs
+    }
+
+    @Synchronized
+    fun isInFlight(nowMs: Long): Boolean {
+        val start = startedAtMs ?: return false
+        val elapsed = nowMs - start
+        if (elapsed < 0L || elapsed >= timeoutMs) {
+            startedAtMs = null
+            return false
+        }
+        return true
+    }
+
+    @Synchronized
+    fun clear() {
+        startedAtMs = null
+    }
+
+    companion object {
+        const val DEFAULT_TIMEOUT_MS: Long = 15_000L
+    }
+}

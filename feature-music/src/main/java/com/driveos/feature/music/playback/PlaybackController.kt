@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -55,9 +56,15 @@ class PlaybackController(private val context: Context) {
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
 
     var onStateUpdated: ((PlaybackUiState) -> Unit)? = null
+    var onPlaybackError: (() -> Unit)? = null
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            pushStateFromController()
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            onPlaybackError?.invoke()
             pushStateFromController()
         }
     }
@@ -87,6 +94,8 @@ class PlaybackController(private val context: Context) {
                     }
                     pushStateFromController()
                     startProgressPolling()
+                }.onFailure {
+                    onPlaybackError?.invoke()
                 }
             },
             ContextCompat.getMainExecutor(context)
@@ -151,7 +160,10 @@ class PlaybackController(private val context: Context) {
         repeatMode: RepeatMode,
         autoPlay: Boolean
     ) {
-        if (!File(meta.cachedAudioPath).isFile) return
+        if (!File(meta.cachedAudioPath).isFile) {
+            onPlaybackError?.invoke()
+            return
+        }
         val controller = mediaController
         if (controller == null) {
             pendingPlaybackCommand = { connected ->
