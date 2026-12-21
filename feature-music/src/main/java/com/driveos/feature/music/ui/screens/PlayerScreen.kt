@@ -1,0 +1,910 @@
+package com.driveos.feature.music.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.driveos.core.ui.theme.LocalDriveOsTheme
+import com.driveos.core.ui.theme.contrastingTextColor
+import com.driveos.feature.music.model.RepeatMode
+import com.driveos.feature.music.model.Track
+import com.driveos.feature.music.ui.MusicUiState
+import com.driveos.feature.music.ui.components.ArtworkImage
+import com.driveos.feature.music.ui.util.TimeFormatter
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlayerScreen(
+    state: MusicUiState,
+    queueTracks: List<Track>,
+    onBackToLibrary: () -> Unit,
+    onBackToLauncher: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipNext: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    onJumpToQueueIndex: (Int) -> Unit
+) {
+    val view = LocalView.current
+    DisposableEffect(view, state.settings.keepScreenOnInPlayer) {
+        val prev = view.keepScreenOn
+        view.keepScreenOn = state.settings.keepScreenOnInPlayer
+        onDispose {
+            view.keepScreenOn = prev
+        }
+    }
+
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+    val s = theme.scaleFactor
+    val isDark = theme.isDark
+
+    var showQueueSheet by remember { mutableStateOf(false) }
+
+    val playback = state.playback
+    val useGradient = state.settings.albumGradientInPlayer && state.playerAccentColor != null
+    val baseBg = palette.background
+    val topGradientColor = remember(state.playerAccentColor, isDark, baseBg) {
+        val raw = state.playerAccentColor?.let(::Color) ?: baseBg
+        if (isDark) {
+            lerp(raw, Color(0xFF0A0C10), 0.44f)
+        } else {
+            lerp(raw, Color.White, 0.72f)
+        }
+    }
+
+    val bgBrush = if (useGradient) {
+        Brush.verticalGradient(
+            0f to topGradientColor,
+            0.78f to baseBg,
+            1f to baseBg
+        )
+    } else {
+        Brush.verticalGradient(listOf(baseBg, baseBg))
+    }
+
+    val onMain = if (useGradient && isDark) Color.White else palette.textPrimary
+    val onSub = if (useGradient && isDark) Color.White.copy(alpha = 0.74f) else palette.textSecondary
+    val playBg = if (useGradient && isDark) Color.White else theme.accent
+    val playFg = contrastingTextColor(playBg)
+    val favColor = if (isDark) Color(0xFFFF6B8A) else Color(0xFFD92652)
+    val oemControlBg = if (useGradient && isDark) {
+        Color.White.copy(alpha = 0.10f)
+    } else {
+        palette.surface.copy(alpha = 0.92f)
+    }
+    val oemControlBorder = BorderStroke(
+        1.dp,
+        if (useGradient && isDark) Color.White.copy(alpha = 0.18f) else palette.border
+    )
+    val activeToggleBg = if (useGradient && isDark) theme.accent else theme.accentSoft
+    val activeToggleBorder = BorderStroke(1.dp, theme.accent.copy(alpha = if (useGradient && isDark) 1f else 0.55f))
+    val activeToggleTint = if (useGradient && isDark) theme.onAccent else theme.accent
+
+    val isFav = playback.currentTrackId?.let { it in state.favoriteIds } == true
+    val title = playback.title.ifBlank { "Nenhuma música selecionada" }
+    val artist = playback.artist.ifBlank { "Escolha uma faixa na biblioteca" }
+
+    var isDragging by remember { mutableStateOf(false) }
+    var dragPosition by remember { mutableFloatStateOf(0f) }
+    val durationMs = playback.durationMs.coerceAtLeast(0L)
+    val sliderMax = durationMs.toFloat().coerceAtLeast(1f)
+    val sliderValue = if (isDragging) dragPosition else playback.positionMs.toFloat().coerceIn(0f, sliderMax)
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(bgBrush)
+            .safeDrawingPadding()
+    ) {
+        val isLargeScreen = maxWidth >= 600.dp
+        val isLandscapeCar = maxWidth >= 600.dp && maxWidth > maxHeight
+        val topBtnSize = if (isLargeScreen) 52.dp else 46.dp
+        val topIconSize = if (isLargeScreen) 26.dp else 22.dp
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            // OEM Top Bar: Back to Library + Quick Painel | Context Pill | Queue + Settings Gear
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isLargeScreen) 24.dp else 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    onClick = onBackToLibrary,
+                    shape = RoundedCornerShape(14.dp),
+                    color = oemControlBg,
+                    border = oemControlBorder,
+                    modifier = Modifier.size(topBtnSize)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Voltar para Biblioteca",
+                            tint = onMain,
+                            modifier = Modifier.size(topIconSize)
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = onBackToLauncher,
+                    shape = RoundedCornerShape(14.dp),
+                    color = oemControlBg,
+                    border = oemControlBorder,
+                    modifier = Modifier.height(topBtnSize)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.GridView,
+                            contentDescription = "Painel",
+                            tint = onMain,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "Painel",
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = (13 * s).coerceAtMost(17f).sp,
+                            color = onMain,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(99.dp),
+                        color = oemControlBg,
+                        border = oemControlBorder
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "TOCANDO DE",
+                                fontFamily = theme.uiFont,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 10.sp,
+                                letterSpacing = 1.2.sp,
+                                color = onSub
+                            )
+                            Text(
+                                text = state.contextLabel,
+                                fontFamily = theme.uiFont,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = (13 * s).coerceAtMost(17f).sp,
+                                color = onMain,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    onClick = { showQueueSheet = true },
+                    shape = RoundedCornerShape(14.dp),
+                    color = oemControlBg,
+                    border = oemControlBorder,
+                    modifier = Modifier.size(topBtnSize)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                            contentDescription = "Fila de reprodução",
+                            tint = onMain,
+                            modifier = Modifier.size(topIconSize)
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = onOpenSettings,
+                    shape = RoundedCornerShape(14.dp),
+                    color = oemControlBg,
+                    border = oemControlBorder,
+                    modifier = Modifier.size(topBtnSize)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Configurações de música",
+                            tint = onMain,
+                            modifier = Modifier.size(topIconSize)
+                        )
+                    }
+                }
+            }
+
+            if (isLandscapeCar) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 32.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(36.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(0.42f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(28.dp),
+                            border = BorderStroke(1.dp, onMain.copy(alpha = 0.14f)),
+                            color = Color.Transparent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 380.dp)
+                                .aspectRatio(1f)
+                        ) {
+                            ArtworkImage(
+                                contentUri = playback.contentUri,
+                                artworkUri = playback.artworkUri,
+                                contentDescription = title,
+                                shape = RoundedCornerShape(28.dp),
+                                iconSize = 88.dp,
+                                sizePx = 768,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(0.58f),
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    fontFamily = theme.displayFont,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = (28 * s).coerceAtMost(36f).sp,
+                                    color = onMain,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = artist,
+                                    fontFamily = theme.uiFont,
+                                    fontSize = (18 * s).coerceAtMost(22f).sp,
+                                    color = onSub,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Surface(
+                                onClick = { playback.currentTrackId?.let(onToggleFavorite) },
+                                enabled = playback.currentTrackId != null,
+                                shape = RoundedCornerShape(16.dp),
+                                color = oemControlBg,
+                                border = oemControlBorder,
+                                modifier = Modifier.size(62.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        contentDescription = "Favoritar",
+                                        tint = if (isFav) favColor else onSub,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Column {
+                            Slider(
+                                value = sliderValue,
+                                valueRange = 0f..sliderMax,
+                                onValueChange = {
+                                    isDragging = true
+                                    dragPosition = it
+                                },
+                                onValueChangeFinished = {
+                                    onSeekTo(dragPosition.toLong())
+                                    isDragging = false
+                                },
+                                colors = SliderDefaults.colors(
+                                    thumbColor = playBg,
+                                    activeTrackColor = playBg,
+                                    inactiveTrackColor = onSub.copy(alpha = 0.28f)
+                                )
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = TimeFormatter.formatDuration(sliderValue.toLong()),
+                                    fontFamily = theme.numericFont,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = onSub
+                                )
+                                Text(
+                                    text = TimeFormatter.formatDuration(durationMs),
+                                    fontFamily = theme.numericFont,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    color = onSub
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                onClick = onToggleShuffle,
+                                shape = CircleShape,
+                                color = if (playback.shuffleEnabled) activeToggleBg else oemControlBg,
+                                border = if (playback.shuffleEnabled) activeToggleBorder else oemControlBorder,
+                                modifier = Modifier.size(62.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Shuffle,
+                                        contentDescription = "Aleatório",
+                                        tint = if (playback.shuffleEnabled) activeToggleTint else onSub,
+                                        modifier = Modifier.size(30.dp)
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                onClick = onSkipPrevious,
+                                shape = CircleShape,
+                                color = oemControlBg,
+                                border = oemControlBorder,
+                                modifier = Modifier.size(78.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SkipPrevious,
+                                        contentDescription = "Anterior",
+                                        tint = onMain,
+                                        modifier = Modifier.size(44.dp)
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                onClick = onTogglePlayPause,
+                                shape = CircleShape,
+                                color = playBg,
+                                modifier = Modifier.size(96.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        contentDescription = if (playback.isPlaying) "Pausar" else "Tocar",
+                                        tint = playFg,
+                                        modifier = Modifier.size(52.dp)
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                onClick = onSkipNext,
+                                shape = CircleShape,
+                                color = oemControlBg,
+                                border = oemControlBorder,
+                                modifier = Modifier.size(78.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SkipNext,
+                                        contentDescription = "Próxima",
+                                        tint = onMain,
+                                        modifier = Modifier.size(44.dp)
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                onClick = onCycleRepeat,
+                                shape = CircleShape,
+                                color = if (playback.repeatMode != RepeatMode.OFF) activeToggleBg else oemControlBg,
+                                border = if (playback.repeatMode != RepeatMode.OFF) activeToggleBorder else oemControlBorder,
+                                modifier = Modifier.size(62.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (playback.repeatMode == RepeatMode.ONE) {
+                                            Icons.Rounded.RepeatOne
+                                        } else {
+                                            Icons.Rounded.Repeat
+                                        },
+                                        contentDescription = "Repetir",
+                                        tint = if (playback.repeatMode != RepeatMode.OFF) activeToggleTint else onSub,
+                                        modifier = Modifier.size(30.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Surface(
+                                onClick = onBackToLibrary,
+                                shape = RoundedCornerShape(16.dp),
+                                color = oemControlBg,
+                                border = oemControlBorder,
+                                modifier = Modifier.heightIn(min = 52.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.MusicNote,
+                                        contentDescription = null,
+                                        tint = onMain,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Text(
+                                        text = "Escolher Música",
+                                        fontFamily = theme.uiFont,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = (14 * s).coerceAtMost(18f).sp,
+                                        color = onMain
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = onOpenSettings,
+                                shape = RoundedCornerShape(16.dp),
+                                color = oemControlBg,
+                                border = oemControlBorder,
+                                modifier = Modifier.heightIn(min = 52.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Settings,
+                                        contentDescription = null,
+                                        tint = onMain,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Text(
+                                        text = "Configurações",
+                                        fontFamily = theme.uiFont,
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = (14 * s).coerceAtMost(18f).sp,
+                                        color = onMain
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                val favBtnSize = if (isLargeScreen) 58.dp else 52.dp
+                val secBtnSize = if (isLargeScreen) 58.dp else 50.dp
+                val skipBtnSize = if (isLargeScreen) 72.dp else 62.dp
+                val playBtnSize = if (isLargeScreen) 90.dp else 78.dp
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = if (isLargeScreen) 32.dp else 20.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(28.dp),
+                            border = BorderStroke(1.dp, onMain.copy(alpha = 0.14f)),
+                            color = Color.Transparent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = if (isLargeScreen) 420.dp else 320.dp)
+                                .aspectRatio(1f)
+                        ) {
+                            ArtworkImage(
+                                contentUri = playback.contentUri,
+                                artworkUri = playback.artworkUri,
+                                contentDescription = title,
+                                shape = RoundedCornerShape(28.dp),
+                                iconSize = if (isLargeScreen) 88.dp else 72.dp,
+                                sizePx = 768,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = title,
+                                fontFamily = theme.displayFont,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = ((if (isLargeScreen) 26 else 22) * s).coerceAtMost(32f).sp,
+                                color = onMain,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = artist,
+                                fontFamily = theme.uiFont,
+                                fontSize = ((if (isLargeScreen) 18 else 15) * s).coerceAtMost(21f).sp,
+                                color = onSub,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Surface(
+                            onClick = { playback.currentTrackId?.let(onToggleFavorite) },
+                            enabled = playback.currentTrackId != null,
+                            shape = RoundedCornerShape(16.dp),
+                            color = oemControlBg,
+                            border = oemControlBorder,
+                            modifier = Modifier.size(favBtnSize)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = "Favoritar",
+                                    tint = if (isFav) favColor else onSub,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Slider(
+                        value = sliderValue,
+                        valueRange = 0f..sliderMax,
+                        onValueChange = {
+                            isDragging = true
+                            dragPosition = it
+                        },
+                        onValueChangeFinished = {
+                            onSeekTo(dragPosition.toLong())
+                            isDragging = false
+                        },
+                        colors = SliderDefaults.colors(
+                            thumbColor = playBg,
+                            activeTrackColor = playBg,
+                            inactiveTrackColor = onSub.copy(alpha = 0.28f)
+                        )
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = TimeFormatter.formatDuration(sliderValue.toLong()),
+                            fontFamily = theme.numericFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (isLargeScreen) 17.sp else 15.sp,
+                            color = onSub
+                        )
+                        Text(
+                            text = TimeFormatter.formatDuration(durationMs),
+                            fontFamily = theme.numericFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (isLargeScreen) 17.sp else 15.sp,
+                            color = onSub
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            onClick = onToggleShuffle,
+                            shape = CircleShape,
+                            color = if (playback.shuffleEnabled) activeToggleBg else oemControlBg,
+                            border = if (playback.shuffleEnabled) activeToggleBorder else oemControlBorder,
+                            modifier = Modifier.size(secBtnSize)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shuffle,
+                                    contentDescription = "Aleatório",
+                                    tint = if (playback.shuffleEnabled) activeToggleTint else onSub,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = onSkipPrevious,
+                            shape = CircleShape,
+                            color = oemControlBg,
+                            border = oemControlBorder,
+                            modifier = Modifier.size(skipBtnSize)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SkipPrevious,
+                                    contentDescription = "Anterior",
+                                    tint = onMain,
+                                    modifier = Modifier.size(38.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = onTogglePlayPause,
+                            shape = CircleShape,
+                            color = playBg,
+                            modifier = Modifier.size(playBtnSize)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (playback.isPlaying) "Pausar" else "Tocar",
+                                    tint = playFg,
+                                    modifier = Modifier.size(46.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = onSkipNext,
+                            shape = CircleShape,
+                            color = oemControlBg,
+                            border = oemControlBorder,
+                            modifier = Modifier.size(skipBtnSize)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.SkipNext,
+                                    contentDescription = "Próxima",
+                                    tint = onMain,
+                                    modifier = Modifier.size(38.dp)
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = onCycleRepeat,
+                            shape = CircleShape,
+                            color = if (playback.repeatMode != RepeatMode.OFF) activeToggleBg else oemControlBg,
+                            border = if (playback.repeatMode != RepeatMode.OFF) activeToggleBorder else oemControlBorder,
+                            modifier = Modifier.size(secBtnSize)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (playback.repeatMode == RepeatMode.ONE) {
+                                        Icons.Rounded.RepeatOne
+                                    } else {
+                                        Icons.Rounded.Repeat
+                                    },
+                                    contentDescription = "Repetir",
+                                    tint = if (playback.repeatMode != RepeatMode.OFF) activeToggleTint else onSub,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
+            }
+        }
+    }
+
+    if (showQueueSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showQueueSheet = false },
+            sheetState = sheetState,
+            containerColor = palette.surfaceElevated,
+            contentColor = palette.textPrimary,
+            dragHandle = {
+                BottomSheetDefaults.DragHandle(color = palette.textTertiary.copy(alpha = 0.5f))
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+                    Text(
+                        text = "Fila de Reprodução",
+                        fontFamily = theme.displayFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = (20 * s).coerceAtMost(25f).sp,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = "${state.contextLabel} • ${queueTracks.size} faixas",
+                        fontFamily = theme.uiFont,
+                        fontSize = (13 * s).coerceAtMost(17f).sp,
+                        color = palette.textSecondary
+                    )
+                }
+                HorizontalDivider(color = palette.border)
+
+                if (queueTracks.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "A fila está vazia.",
+                            fontFamily = theme.uiFont,
+                            color = palette.textSecondary
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(360.dp)
+                    ) {
+                        itemsIndexed(queueTracks, key = { idx, t -> "${t.id}_$idx" }) { index, track ->
+                            val isCurrent = index == playback.currentQueueIndex
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onJumpToQueueIndex(index)
+                                        showQueueSheet = false
+                                    }
+                                    .background(if (isCurrent) theme.accentSoft else Color.Transparent)
+                                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                ArtworkImage(
+                                    contentUri = track.contentUri,
+                                    artworkUri = track.artworkUri,
+                                    contentDescription = track.title,
+                                    shape = RoundedCornerShape(12.dp),
+                                    iconSize = 24.dp,
+                                    sizePx = 192,
+                                    modifier = Modifier.size(50.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = track.title,
+                                        fontFamily = theme.uiFont,
+                                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                                        fontSize = (15 * s).coerceAtMost(19f).sp,
+                                        color = if (isCurrent) theme.accent else palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = track.artist,
+                                        fontFamily = theme.uiFont,
+                                        fontSize = (13 * s).coerceAtMost(16f).sp,
+                                        color = palette.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = if (isCurrent) "Tocando" else TimeFormatter.formatDuration(track.durationMs),
+                                    fontFamily = if (isCurrent) theme.uiFont else theme.numericFont,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = if (isCurrent) theme.accent else palette.textSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
