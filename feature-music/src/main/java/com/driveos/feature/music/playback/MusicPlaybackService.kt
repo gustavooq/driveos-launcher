@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 class MusicPlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
+    private var bitmapLoader: TrackBitmapLoader? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
@@ -65,10 +66,12 @@ class MusicPlaybackService : MediaSessionService() {
 
         val audioRepo = AudioLibraryRepository(applicationContext)
         val prefsRepo = MusicPreferencesRepository(applicationContext)
+        val loader = TrackBitmapLoader(applicationContext)
+        bitmapLoader = loader
 
         mediaSession = MediaSession.Builder(this, player)
             .apply { if (sessionActivity != null) setSessionActivity(sessionActivity) }
-            .setBitmapLoader(TrackBitmapLoader(applicationContext))
+            .setBitmapLoader(loader)
             .setCallback(object : MediaSession.Callback {
                 override fun onPlaybackResumption(
                     mediaSession: MediaSession,
@@ -81,17 +84,25 @@ class MusicPlaybackService : MediaSessionService() {
                             val validCached = saved.cachedTrack?.takeIf { File(it.cachedAudioPath).isFile }
 
                             if (!hasAudioPermission()) {
-                                if (validCached != null) {
-                                    applyPlaybackModes(player, saved.shuffleEnabled, saved.repeatMode)
-                                    future.set(
-                                        MediaSession.MediaItemsWithStartPosition(
-                                            listOf(MediaItemMapper.toCachedMediaItem(validCached)),
-                                            0,
-                                            saved.positionMs.coerceAtLeast(0L)
-                                        )
+                                when (
+                                    val plan = PlaybackResumptionResolver.resolve(
+                                        savedTrackId = saved.trackId,
+                                        savedPositionMs = saved.positionMs,
+                                        restoredQueue = emptyList(),
+                                        validCached = validCached
                                     )
-                                } else {
-                                    future.setException(SecurityException("Audio permission missing"))
+                                ) {
+                                    is ResumptionPlan.CachedSingle -> {
+                                        applyPlaybackModes(player, saved.shuffleEnabled, saved.repeatMode)
+                                        future.set(
+                                            MediaSession.MediaItemsWithStartPosition(
+                                                listOf(MediaItemMapper.toCachedMediaItem(plan.cachedTrack)),
+                                                0,
+                                                plan.startPositionMs
+                                            )
+                                        )
+                                    }
+                                    else -> future.setException(SecurityException("Audio permission missing"))
                                 }
                                 return@launch
                             }
@@ -106,37 +117,38 @@ class MusicPlaybackService : MediaSessionService() {
                                     LibraryLogic.filterTracks(allTracks, settings)
                                 }
 
-                            if (restoredTracks.isEmpty()) {
-                                if (validCached != null) {
+                            when (
+                                val plan = PlaybackResumptionResolver.resolve(
+                                    savedTrackId = saved.trackId,
+                                    savedPositionMs = saved.positionMs,
+                                    restoredQueue = restoredTracks,
+                                    validCached = validCached
+                                )
+                            ) {
+                                is ResumptionPlan.LibraryQueue -> {
                                     applyPlaybackModes(player, saved.shuffleEnabled, saved.repeatMode)
                                     future.set(
                                         MediaSession.MediaItemsWithStartPosition(
-                                            listOf(MediaItemMapper.toCachedMediaItem(validCached)),
-                                            0,
-                                            saved.positionMs.coerceAtLeast(0L)
+                                            plan.tracks.map(MediaItemMapper::toMediaItem),
+                                            plan.startIndex,
+                                            plan.startPositionMs
                                         )
                                     )
-                                } else {
+                                }
+                                is ResumptionPlan.CachedSingle -> {
+                                    applyPlaybackModes(player, saved.shuffleEnabled, saved.repeatMode)
+                                    future.set(
+                                        MediaSession.MediaItemsWithStartPosition(
+                                            listOf(MediaItemMapper.toCachedMediaItem(plan.cachedTrack)),
+                                            0,
+                                            plan.startPositionMs
+                                        )
+                                    )
+                                }
+                                ResumptionPlan.Empty -> {
                                     future.setException(IllegalStateException("No local audio tracks found"))
                                 }
-                                return@launch
                             }
-
-                            val startIndex = saved.trackId
-                                ?.let { id -> restoredTracks.indexOfFirst { it.id == id } }
-                                ?.takeIf { it >= 0 }
-                                ?: 0
-
-                            applyPlaybackModes(player, saved.shuffleEnabled, saved.repeatMode)
-
-                            val items = restoredTracks.map(MediaItemMapper::toMediaItem)
-                            future.set(
-                                MediaSession.MediaItemsWithStartPosition(
-                                    items,
-                                    startIndex,
-                                    saved.positionMs.coerceAtLeast(0L)
-                                )
-                            )
                         } catch (t: Throwable) {
                             future.setException(t)
                         }
@@ -165,6 +177,8 @@ class MusicPlaybackService : MediaSessionService() {
             release()
             mediaSession = null
         }
+        bitmapLoader?.shutdown()
+        bitmapLoader = null
         super.onDestroy()
     }
 

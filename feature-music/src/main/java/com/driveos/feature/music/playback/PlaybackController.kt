@@ -208,17 +208,19 @@ class PlaybackController(private val context: Context) {
         val restoredQueue = session.queueTrackIds.mapNotNull { byId[it] }.ifEmpty { tracks }
         if (restoredQueue.isEmpty()) return
 
-        val startIndex = session.trackId
-            ?.let { id -> restoredQueue.indexOfFirst { it.id == id } }
-            ?.takeIf { it >= 0 }
-            ?: 0
+        val plan = PlaybackResumptionResolver.resolve(
+            savedTrackId = session.trackId,
+            savedPositionMs = session.positionMs,
+            restoredQueue = restoredQueue,
+            validCached = null
+        ) as? ResumptionPlan.LibraryQueue ?: return
 
         controller.shuffleModeEnabled = session.shuffleEnabled
         controller.repeatMode = toMedia3RepeatMode(session.repeatMode)
         controller.setMediaItems(
-            restoredQueue.map(MediaItemMapper::toMediaItem),
-            startIndex,
-            session.positionMs.coerceAtLeast(0L)
+            plan.tracks.map(MediaItemMapper::toMediaItem),
+            plan.startIndex,
+            plan.startPositionMs
         )
         controller.prepare()
         pushStateFromController()

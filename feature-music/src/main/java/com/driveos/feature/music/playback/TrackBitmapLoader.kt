@@ -81,4 +81,8 @@ class TrackBitmapLoader(private val context: Context) : BitmapLoader {
         }
         return future
     }
+
+    fun shutdown() {
+        executor.shutdownNow()
+    }
 }
