@@ -68,6 +68,9 @@ object UnifiedMediaResolver {
             null
         }
 
+        val safeLastKey = lastSourceKey?.takeIf { it.isNotBlank() && it != ownPackageName }
+        val safeDefaultKey = defaultSourceKey.takeIf { it.isNotBlank() && it != ownPackageName }
+
         val playingCandidates = listOfNotNull(
             safeExternal?.takeIf { it.isPlaying },
             nativeMedia?.takeIf { it.isPlaying },
@@ -75,8 +78,7 @@ object UnifiedMediaResolver {
             safeRadio?.takeIf { it.isPlaying }
         )
         if (playingCandidates.isNotEmpty()) {
-            val safeLastKey = lastSourceKey?.takeUnless { it == ownPackageName }
-            return playingCandidates.firstOrNull { it.packageName == safeLastKey }
+            return safeLastKey?.let { key -> playingCandidates.firstOrNull { it.packageName == key } }
                 ?: playingCandidates.first()
         }
 
@@ -87,10 +89,8 @@ object UnifiedMediaResolver {
             safeRadio
         )
         if (activeCandidates.isNotEmpty()) {
-            val safeLastKey = lastSourceKey?.takeUnless { it == ownPackageName }
-            val safeDefaultKey = defaultSourceKey.takeUnless { it == ownPackageName }
-            return activeCandidates.firstOrNull { it.packageName == safeLastKey }
-                ?: activeCandidates.firstOrNull { it.packageName == safeDefaultKey }
+            return safeLastKey?.let { key -> activeCandidates.firstOrNull { it.packageName == key } }
+                ?: safeDefaultKey?.let { key -> activeCandidates.firstOrNull { it.packageName == key } }
                 ?: activeCandidates.first()
         }
 
@@ -242,9 +242,10 @@ class UnifiedMediaRepository(
     }
 
     fun isNativeMediaActiveOrDefault(): Boolean {
-        val currentPkg = _mediaState.value.packageName
+        val current = _mediaState.value
+        val currentPkg = current.packageName
         return currentPkg == LauncherSettings.NATIVE_MUSIC_TOKEN ||
-            (currentPkg.isNullOrBlank() && defaultSourceKeyFlow.value == LauncherSettings.NATIVE_MUSIC_TOKEN)
+            (!current.isActive && currentPkg.isNullOrBlank() && defaultSourceKeyFlow.value == LauncherSettings.NATIVE_MUSIC_TOKEN)
     }
 
     fun togglePlayPause() {

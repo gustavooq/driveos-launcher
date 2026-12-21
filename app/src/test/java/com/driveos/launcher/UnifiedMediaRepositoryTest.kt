@@ -248,6 +248,111 @@ class UnifiedMediaRepositoryTest {
         repo.stop()
     }
 
+    @Test
+    fun nullPackageRadioWithNullLastKey_doesNotHijackNativeOrExternalPlayback() {
+        val nullPkgRadioPlaying = MediaState(
+            isActive = true,
+            isPlaying = true,
+            title = "FM 98.5",
+            packageName = null,
+            sourceLabel = "Rádio FM"
+        )
+        val playingNative = NativeMusicSnapshot(
+            isPrepared = true,
+            isPlaying = true,
+            title = "Native Song"
+        )
+        val playingSpotify = MediaState(
+            isActive = true,
+            isPlaying = true,
+            title = "Spotify Song",
+            packageName = spotifyPkg
+        )
+
+        val winnerOverNativeAndSpotify = UnifiedMediaResolver.resolve(
+            native = playingNative,
+            externalSession = playingSpotify,
+            notifFallback = null,
+            radio = nullPkgRadioPlaying,
+            lastSourceKey = null,
+            defaultSourceKey = LauncherSettings.NATIVE_MUSIC_TOKEN,
+            ownPackageName = ownPkg
+        )
+        assertEquals(spotifyPkg, winnerOverNativeAndSpotify.packageName)
+
+        val winnerOverNativeOnly = UnifiedMediaResolver.resolve(
+            native = playingNative,
+            externalSession = MediaState(),
+            notifFallback = null,
+            radio = nullPkgRadioPlaying,
+            lastSourceKey = null,
+            defaultSourceKey = LauncherSettings.NATIVE_MUSIC_TOKEN,
+            ownPackageName = ownPkg
+        )
+        assertEquals(LauncherSettings.NATIVE_MUSIC_TOKEN, winnerOverNativeOnly.packageName)
+
+        val pausedNative = playingNative.copy(isPlaying = false)
+        val pausedRadio = nullPkgRadioPlaying.copy(isPlaying = false)
+        val pausedWinner = UnifiedMediaResolver.resolve(
+            native = pausedNative,
+            externalSession = MediaState(),
+            notifFallback = null,
+            radio = pausedRadio,
+            lastSourceKey = null,
+            defaultSourceKey = LauncherSettings.NATIVE_MUSIC_TOKEN,
+            ownPackageName = ownPkg
+        )
+        assertEquals(LauncherSettings.NATIVE_MUSIC_TOKEN, pausedWinner.packageName)
+    }
+
+    @Test
+    fun activeNullPackageRadio_routesControlsToExternalNotNative() = runTest {
+        val fakeNative = FakeNativeMusicController()
+        val radioFlow = MutableStateFlow<MediaState?>(
+            MediaState(
+                isActive = true,
+                isPlaying = true,
+                title = "FM 102.9",
+                packageName = null,
+                sourceLabel = "Rádio FM"
+            )
+        )
+        var extToggle = 0
+        var extNext = 0
+        var extPrev = 0
+
+        val repo = UnifiedMediaRepository(
+            nativeController = fakeNative,
+            externalSessionFlow = MutableStateFlow(MediaState()),
+            notificationFallbackFlow = MutableStateFlow(null),
+            radioMediaFlow = radioFlow,
+            lastSourceKeyFlow = MutableStateFlow(null),
+            defaultSourceKeyFlow = MutableStateFlow(LauncherSettings.NATIVE_MUSIC_TOKEN),
+            ownPackageName = ownPkg,
+            externalTogglePlayPause = { extToggle++ },
+            externalSkipNext = { extNext++ },
+            externalSkipPrevious = { extPrev++ },
+            dispatcher = StandardTestDispatcher(testScheduler)
+        )
+
+        repo.start()
+        runCurrent()
+
+        assertTrue(repo.mediaState.value.isActive)
+        assertFalse(repo.isNativeMediaActiveOrDefault())
+        repo.togglePlayPause()
+        repo.skipNext()
+        repo.skipPrevious()
+        assertEquals(0, fakeNative.toggles)
+        assertEquals(0, fakeNative.nexts)
+        assertEquals(0, fakeNative.prevs)
+        assertEquals(1, extToggle)
+        assertEquals(1, extNext)
+        assertEquals(1, extPrev)
+
+        repo.stop()
+    }
+
     private class FakeNativeMusicController : NativeMusicController {
         override val state: StateFlow<NativeMusicSnapshot> = MutableStateFlow(NativeMusicSnapshot())
         var toggles = 0

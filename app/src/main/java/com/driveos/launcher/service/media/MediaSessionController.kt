@@ -327,6 +327,11 @@ class MediaSessionController(
 
     private fun pushState(controller: MediaController?) {
         if (controller == null) {
+            paletteJob?.cancel()
+            paletteJob = null
+            lastArtHash = 0
+            lastAccentColor = null
+            lastSecondaryAccentColor = null
             _sessionMediaState.value = MediaState()
             return
         }
@@ -347,12 +352,14 @@ class MediaSessionController(
             ?: metadata?.getString(MediaMetadata.METADATA_KEY_ART_URI)
         val pkg = controller.packageName
 
-        if (pkg.isNotBlank() && pkg != context.packageName) {
+        if (isPlaying && pkg.isNotBlank() && pkg != context.packageName) {
             onActivePackageChanged(pkg)
         }
 
         val artHash = bitmap?.let { System.identityHashCode(it) xor it.generationId } ?: 0
         if (bitmap == null) {
+            paletteJob?.cancel()
+            paletteJob = null
             lastArtHash = 0
             lastAccentColor = null
             lastSecondaryAccentColor = null
@@ -372,11 +379,11 @@ class MediaSessionController(
 
         if (bitmap != null && artHash != lastArtHash) {
             lastArtHash = artHash
-            extractAccentColors(bitmap)
+            extractAccentColors(bitmap, artHash)
         }
     }
 
-    private fun extractAccentColors(bitmap: Bitmap) {
+    private fun extractAccentColors(bitmap: Bitmap, artHash: Int) {
         paletteJob?.cancel()
         paletteJob = scope.launch {
             val (primary, secondary) = withContext(Dispatchers.Default) {
@@ -408,6 +415,7 @@ class MediaSessionController(
                     c1 to c2
                 }.getOrElse { null to null }
             }
+            if (artHash != lastArtHash) return@launch
             lastAccentColor = primary
             lastSecondaryAccentColor = secondary
             _sessionMediaState.value = _sessionMediaState.value.copy(

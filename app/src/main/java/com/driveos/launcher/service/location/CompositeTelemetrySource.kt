@@ -47,7 +47,7 @@ class CompositeTelemetrySource(
     )
 
     private val lock = Any()
-    private val obdStateMachine = SpeedStateMachine(
+    private var obdStateMachine = SpeedStateMachine(
         signalLostThresholdMs = maxOf(5_000L, obdFreshnessMs)
     )
     private var lastObdTimestampMs: Long? = null
@@ -111,7 +111,15 @@ class CompositeTelemetrySource(
 
         if (obd != null && (nowMs - obd.timestampMs) in 0L..obdFreshnessMs) {
             val prevTs = lastObdTimestampMs
-            if (prevTs == null || obd.timestampMs > prevTs) {
+            if (prevTs != null && obd.timestampMs < prevTs) {
+                // Recover immediately if NTP/GPS adjusts wall clock backward
+                obdStateMachine = SpeedStateMachine(
+                    signalLostThresholdMs = maxOf(5_000L, obdFreshnessMs)
+                )
+                lastObdTimestampMs = null
+            }
+            val effectivePrevTs = lastObdTimestampMs
+            if (effectivePrevTs == null || obd.timestampMs > effectivePrevTs) {
                 lastObdTimestampMs = obd.timestampMs
                 obdStateMachine.onSpeedSample(
                     rawSpeedKmh = obd.speedKmh,

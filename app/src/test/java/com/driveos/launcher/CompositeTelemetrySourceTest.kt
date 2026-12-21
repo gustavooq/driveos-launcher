@@ -147,4 +147,48 @@ class CompositeTelemetrySourceTest {
 
         source.stop()
     }
+
+    @Test
+    fun backwardWallClockJump_resetsAndAcceptsNewObdReadingsImmediately() = runTest {
+        var now = 100_000L
+        val gpsFlow = MutableStateFlow(
+            TelemetrySnapshot(
+                speedKmh = 30,
+                source = SpeedSource.GPS,
+                hasSignal = true,
+                showVehicleImage = false
+            )
+        )
+        val obdFlow = MutableStateFlow<ObdSpeedReading?>(ObdSpeedReading(speedKmh = 60, timestampMs = 100_000L))
+        val prefFlow = MutableStateFlow(SpeedSourcePreference.AUTO_OBD_FIRST)
+
+        val source = CompositeTelemetrySource(
+            gpsTelemetryFlow = gpsFlow,
+            obdSpeedFlow = obdFlow,
+            preferenceFlow = prefFlow,
+            obdFreshnessMs = 3_000L,
+            nowProvider = { now },
+            dispatcher = StandardTestDispatcher(testScheduler)
+        )
+
+        source.start()
+        runCurrent()
+        assertEquals(SpeedSource.OBD, source.telemetry.value.source)
+        assertEquals(60, source.telemetry.value.speedKmh)
+
+        // NTP/GPS adjusts wall clock backward before next OBD reading arrives
+        now = 50_000L
+        advanceTimeBy(500L)
+        runCurrent()
+        assertEquals(SpeedSource.GPS, source.telemetry.value.source)
+        assertEquals(30, source.telemetry.value.speedKmh)
+
+        // Next OBD reading arrives with the corrected (smaller) timestamp
+        obdFlow.value = ObdSpeedReading(speedKmh = 42, timestampMs = 50_000L)
+        runCurrent()
+        assertEquals(SpeedSource.OBD, source.telemetry.value.source)
+        assertEquals(42, source.telemetry.value.speedKmh)
+
+        source.stop()
+    }
 }
