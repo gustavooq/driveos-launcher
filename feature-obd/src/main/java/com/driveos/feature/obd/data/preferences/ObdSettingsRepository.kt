@@ -1,0 +1,184 @@
+package com.driveos.feature.obd.data.preferences
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.driveos.core.telemetry.SpeedSourcePreference
+import com.driveos.feature.obd.domain.model.DashboardLayoutPreset
+import com.driveos.feature.obd.domain.model.TripSnapshot
+import com.driveos.feature.obd.obd.model.ObdPidCatalog
+import com.driveos.feature.obd.obd.model.ObdPidId
+import com.driveos.feature.obd.obd.model.SimulatorScenario
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.obdDataStore: DataStore<Preferences> by preferencesDataStore(name = "driveos_obd_prefs")
+
+class ObdSettingsRepository(private val context: Context) {
+
+    private object Keys {
+        val LAYOUT_PRESET = stringPreferencesKey("layout_preset")
+        val CLUSTER_SLOTS = stringPreferencesKey("cluster_slots")
+        val TECH_SLOTS = stringPreferencesKey("tech_slots")
+        val MINIMAL_SLOTS = stringPreferencesKey("minimal_slots")
+
+        val LAST_BT_ADDRESS = stringPreferencesKey("last_bt_address")
+        val LAST_BT_NAME = stringPreferencesKey("last_bt_name")
+        val AUTO_RECONNECT = booleanPreferencesKey("auto_reconnect")
+        val CLONE_COMPAT = booleanPreferencesKey("clone_compat")
+        val BG_MONITORING = booleanPreferencesKey("bg_monitoring")
+        val CRITICAL_AUDIO = booleanPreferencesKey("critical_audio")
+        val SIMULATOR_ENABLED = booleanPreferencesKey("simulator_enabled")
+        val SIMULATOR_SCENARIO = stringPreferencesKey("simulator_scenario")
+        val SPEED_SOURCE_PREFERENCE = stringPreferencesKey("speed_source_preference")
+
+        val TRIP_DISTANCE = doublePreferencesKey("trip_distance_km")
+        val TRIP_ELAPSED = doublePreferencesKey("trip_elapsed_s")
+        val TRIP_MOVING = doublePreferencesKey("trip_moving_s")
+        val TRIP_FUEL_USED = doublePreferencesKey("trip_fuel_l")
+        val TRIP_MAX_SPEED = doublePreferencesKey("trip_max_speed")
+        val TRIP_MAX_COOLANT = doublePreferencesKey("trip_max_coolant")
+        val TRIP_HAS_MAX_COOLANT = booleanPreferencesKey("trip_has_max_coolant")
+        val TRIP_UPDATED_MS = longPreferencesKey("trip_updated_ms")
+    }
+
+    val settingsFlow: Flow<ObdSettings> = context.obdDataStore.data.map { prefs ->
+        val layoutPreset = prefs[Keys.LAYOUT_PRESET]?.let {
+            runCatching { DashboardLayoutPreset.valueOf(it) }.getOrNull()
+        } ?: DashboardLayoutPreset.CLUSTER
+
+        val scenario = prefs[Keys.SIMULATOR_SCENARIO]?.let {
+            runCatching { SimulatorScenario.valueOf(it) }.getOrNull()
+        } ?: SimulatorScenario.NORMAL_DRIVE
+
+        val speedSourcePreference = SpeedSourcePreference.fromId(prefs[Keys.SPEED_SOURCE_PREFERENCE])
+
+        val tripSnapshot = TripSnapshot(
+            distanceKm = prefs[Keys.TRIP_DISTANCE] ?: 0.0,
+            elapsedSeconds = prefs[Keys.TRIP_ELAPSED] ?: 0.0,
+            movingSeconds = prefs[Keys.TRIP_MOVING] ?: 0.0,
+            fuelUsedLiters = prefs[Keys.TRIP_FUEL_USED] ?: 0.0,
+            maxSpeedKmh = prefs[Keys.TRIP_MAX_SPEED] ?: 0.0,
+            maxCoolantC = if (prefs[Keys.TRIP_HAS_MAX_COOLANT] == true) prefs[Keys.TRIP_MAX_COOLANT] else null,
+            lastUpdatedEpochMs = prefs[Keys.TRIP_UPDATED_MS] ?: 0L
+        )
+
+        ObdSettings(
+            layoutPreset = layoutPreset,
+            clusterSlots = decodeSlots(prefs[Keys.CLUSTER_SLOTS], ObdSettings.DEFAULT_CLUSTER_SLOTS),
+            techGridSlots = decodeSlots(prefs[Keys.TECH_SLOTS], ObdSettings.DEFAULT_TECH_GRID_SLOTS),
+            minimalSlots = decodeSlots(prefs[Keys.MINIMAL_SLOTS], ObdSettings.DEFAULT_MINIMAL_SLOTS),
+            lastDeviceAddress = prefs[Keys.LAST_BT_ADDRESS] ?: "",
+            lastDeviceName = prefs[Keys.LAST_BT_NAME] ?: "",
+            autoReconnectOnStart = prefs[Keys.AUTO_RECONNECT] ?: true,
+            cloneCompatMode = prefs[Keys.CLONE_COMPAT] ?: false,
+            backgroundMonitoringEnabled = prefs[Keys.BG_MONITORING] ?: true,
+            criticalAlertAudioEnabled = prefs[Keys.CRITICAL_AUDIO] ?: true,
+            simulatorEnabled = prefs[Keys.SIMULATOR_ENABLED] ?: false,
+            simulatorScenario = scenario,
+            speedSourcePreference = speedSourcePreference,
+            savedTripSnapshot = tripSnapshot
+        )
+    }
+
+    suspend fun setLayoutPreset(preset: DashboardLayoutPreset) {
+        context.obdDataStore.edit { it[Keys.LAYOUT_PRESET] = preset.name }
+    }
+
+    suspend fun updateSlotPid(preset: DashboardLayoutPreset, slotIndex: Int, pidId: ObdPidId) {
+        context.obdDataStore.edit { prefs ->
+            val key = when (preset) {
+                DashboardLayoutPreset.CLUSTER -> Keys.CLUSTER_SLOTS
+                DashboardLayoutPreset.TECH_GRID -> Keys.TECH_SLOTS
+                DashboardLayoutPreset.MINIMAL_ROAD -> Keys.MINIMAL_SLOTS
+            }
+            val defaults = when (preset) {
+                DashboardLayoutPreset.CLUSTER -> ObdSettings.DEFAULT_CLUSTER_SLOTS
+                DashboardLayoutPreset.TECH_GRID -> ObdSettings.DEFAULT_TECH_GRID_SLOTS
+                DashboardLayoutPreset.MINIMAL_ROAD -> ObdSettings.DEFAULT_MINIMAL_SLOTS
+            }
+            val list = decodeSlots(prefs[key], defaults).toMutableList()
+            if (slotIndex in list.indices) {
+                list[slotIndex] = pidId
+                prefs[key] = encodeSlots(list)
+            }
+        }
+    }
+
+    suspend fun resetLayoutSlots(preset: DashboardLayoutPreset) {
+        context.obdDataStore.edit { prefs ->
+            when (preset) {
+                DashboardLayoutPreset.CLUSTER -> prefs.remove(Keys.CLUSTER_SLOTS)
+                DashboardLayoutPreset.TECH_GRID -> prefs.remove(Keys.TECH_SLOTS)
+                DashboardLayoutPreset.MINIMAL_ROAD -> prefs.remove(Keys.MINIMAL_SLOTS)
+            }
+        }
+    }
+
+    suspend fun setLastBluetoothDevice(address: String, name: String) {
+        context.obdDataStore.edit {
+            it[Keys.LAST_BT_ADDRESS] = address
+            it[Keys.LAST_BT_NAME] = name
+        }
+    }
+
+    suspend fun setAutoReconnect(enabled: Boolean) {
+        context.obdDataStore.edit { it[Keys.AUTO_RECONNECT] = enabled }
+    }
+
+    suspend fun setCloneCompatMode(enabled: Boolean) {
+        context.obdDataStore.edit { it[Keys.CLONE_COMPAT] = enabled }
+    }
+
+    suspend fun setBackgroundMonitoring(enabled: Boolean) {
+        context.obdDataStore.edit { it[Keys.BG_MONITORING] = enabled }
+    }
+
+    suspend fun setCriticalAlertAudio(enabled: Boolean) {
+        context.obdDataStore.edit { it[Keys.CRITICAL_AUDIO] = enabled }
+    }
+
+    suspend fun setSimulatorEnabled(enabled: Boolean) {
+        context.obdDataStore.edit { it[Keys.SIMULATOR_ENABLED] = enabled }
+    }
+
+    suspend fun setSimulatorScenario(scenario: SimulatorScenario) {
+        context.obdDataStore.edit { it[Keys.SIMULATOR_SCENARIO] = scenario.name }
+    }
+
+    suspend fun setSpeedSourcePreference(preference: SpeedSourcePreference) {
+        context.obdDataStore.edit { it[Keys.SPEED_SOURCE_PREFERENCE] = preference.id }
+    }
+
+    suspend fun saveTripSnapshot(snapshot: TripSnapshot) {
+        context.obdDataStore.edit {
+            it[Keys.TRIP_DISTANCE] = snapshot.distanceKm
+            it[Keys.TRIP_ELAPSED] = snapshot.elapsedSeconds
+            it[Keys.TRIP_MOVING] = snapshot.movingSeconds
+            it[Keys.TRIP_FUEL_USED] = snapshot.fuelUsedLiters
+            it[Keys.TRIP_MAX_SPEED] = snapshot.maxSpeedKmh
+            if (snapshot.maxCoolantC != null) {
+                it[Keys.TRIP_HAS_MAX_COOLANT] = true
+                it[Keys.TRIP_MAX_COOLANT] = snapshot.maxCoolantC
+            } else {
+                it[Keys.TRIP_HAS_MAX_COOLANT] = false
+                it.remove(Keys.TRIP_MAX_COOLANT)
+            }
+            it[Keys.TRIP_UPDATED_MS] = snapshot.lastUpdatedEpochMs
+        }
+    }
+
+    private fun encodeSlots(slots: List<ObdPidId>): String = slots.joinToString(",") { it.name }
+
+    private fun decodeSlots(raw: String?, defaults: List<ObdPidId>): List<ObdPidId> {
+        if (raw.isNullOrBlank()) return defaults
+        val parsed = raw.split(",").mapNotNull { ObdPidCatalog.byNameOrNull(it.trim()) }
+        return if (parsed.size == defaults.size) parsed else defaults
+    }
+}
