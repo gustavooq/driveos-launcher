@@ -2,7 +2,6 @@ package com.driveos.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,12 +24,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.driveos.core.ui.theme.LocalDriveOsTheme
+import com.driveos.core.ui.theme.contrastingTextColor
 
 /**
  * Primitive-typed alert banner so `:core-ui` keeps zero dependencies on `:core-telemetry`.
@@ -58,11 +57,10 @@ fun GlobalAlertBannerStrip(
         contentAlignment = Alignment.TopCenter
     ) {
         Surface(
+            onClick = onClick,
             modifier = Modifier
                 .widthIn(max = 760.dp)
-                .fillMaxWidth()
-                .clip(shape)
-                .clickable(onClick = onClick),
+                .fillMaxWidth(),
             shape = shape,
             color = palette.surfaceElevated.copy(alpha = 0.96f),
             border = BorderStroke(2.dp, severityColor),
@@ -117,7 +115,7 @@ fun GlobalAlertBannerStrip(
                             ) {
                                 Text(
                                     text = metricBadge,
-                                    color = Color.White,
+                                    color = contrastingTextColor(severityColor),
                                     fontFamily = theme.numericFont,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = (13 * theme.scaleFactor).coerceAtMost(16f).sp,

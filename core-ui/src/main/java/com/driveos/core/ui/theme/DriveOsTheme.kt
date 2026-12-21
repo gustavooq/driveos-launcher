@@ -12,6 +12,7 @@ import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -19,6 +20,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.driveos.core.ui.R
 import java.io.File
+
+private val DarkOnColor = Color(0xFF11141A)
+
+fun contrastingTextColor(background: Color): Color {
+    val lum = background.luminance()
+    val contrastWithWhite = 1.05f / (lum + 0.05f)
+    val contrastWithDark = (lum + 0.05f) / (DarkOnColor.luminance() + 0.05f)
+    return if (contrastWithDark >= contrastWithWhite) DarkOnColor else Color.White
+}
 
 data class DriveOsThemeTokens(
     val palette: DriveOsPalette,
@@ -28,7 +38,8 @@ data class DriveOsThemeTokens(
     val numericFont: FontFamily,
     val displayFont: FontFamily,
     val scaleFactor: Float,
-    val isDark: Boolean
+    val isDark: Boolean,
+    val onAccent: Color = contrastingTextColor(accent)
 )
 
 val LocalDriveOsTheme: ProvidableCompositionLocal<DriveOsThemeTokens> = staticCompositionLocalOf {
@@ -120,11 +131,13 @@ fun DriveOsTheme(
         )
     }
 
-    val colorScheme = remember(palette, accentColor, isDark) {
+    val onAccent = remember(accentColor) { contrastingTextColor(accentColor) }
+
+    val colorScheme = remember(palette, accentColor, onAccent, isDark) {
         if (isDark) {
             darkColorScheme(
                 primary = accentColor,
-                onPrimary = Color.White,
+                onPrimary = onAccent,
                 background = palette.background,
                 onBackground = palette.textPrimary,
                 surface = palette.surface,
@@ -138,7 +151,7 @@ fun DriveOsTheme(
         } else {
             lightColorScheme(
                 primary = accentColor,
-                onPrimary = Color.White,
+                onPrimary = onAccent,
                 background = palette.background,
                 onBackground = palette.textPrimary,
                 surface = palette.surface,
@@ -152,7 +165,7 @@ fun DriveOsTheme(
         }
     }
 
-    val tokens = remember(palette, accentColor, uiFont, condensedFont, s, isDark) {
+    val tokens = remember(palette, accentColor, onAccent, uiFont, condensedFont, s, isDark) {
         DriveOsThemeTokens(
             palette = palette,
             accent = accentColor,
@@ -161,7 +174,8 @@ fun DriveOsTheme(
             numericFont = condensedFont,
             displayFont = uiFont,
             scaleFactor = s,
-            isDark = isDark
+            isDark = isDark,
+            onAccent = onAccent
         )
     }
 

@@ -93,7 +93,7 @@ fun OemArcGauge(
     animate: Boolean = true
 ) {
     val theme = LocalDriveOsTheme.current
-    val clamped = fraction.coerceIn(0f, 1f)
+    val clamped = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f
     val displayFraction = if (animate) {
         val animated by animateFloatAsState(
             targetValue = clamped,
@@ -225,7 +225,7 @@ fun OemProgressBar(
     animate: Boolean = true
 ) {
     val theme = LocalDriveOsTheme.current
-    val clamped = fraction.coerceIn(0f, 1f)
+    val clamped = if (fraction.isFinite()) fraction.coerceIn(0f, 1f) else 0f
     val displayFraction = if (animate) {
         val animated by animateFloatAsState(
             targetValue = clamped,

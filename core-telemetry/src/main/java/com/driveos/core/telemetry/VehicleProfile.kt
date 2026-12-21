@@ -37,10 +37,10 @@ data class UnifiedVehicleProfile(
     val brandLogoPath: String? = null,
     val hideDefaultVehicleImage: Boolean = false,
     val welcomeEnabled: Boolean = true,
-    val displacementLiters: Double = 1.6,
+    val displacementLiters: Double = DEFAULT_DISPLACEMENT_LITERS,
     val fuelType: FuelType = FuelType.GASOLINE_E27,
     val fuelCalibrationPercent: Int = 100,
-    val volumetricEfficiency: Double = 0.82,
+    val volumetricEfficiency: Double = DEFAULT_VOLUMETRIC_EFFICIENCY,
     val coolantWarningC: Int = 105,
     val coolantCriticalC: Int = 112,
     val coldEngineRpmLimit: Int = 3500,
@@ -51,11 +51,21 @@ data class UnifiedVehicleProfile(
         val safeCritical = coolantCriticalC.coerceAtLeast(safeWarning + 4).coerceAtMost(135)
         val safeColdRpm = coldEngineRpmLimit.coerceIn(2000, 5500)
         val safeRedline = redlineRpm.coerceIn(4000, 9000).coerceAtLeast(safeColdRpm + 500)
+        val safeDisplacement = if (displacementLiters.isFinite()) {
+            displacementLiters.coerceIn(0.6, 8.0)
+        } else {
+            DEFAULT_DISPLACEMENT_LITERS
+        }
+        val safeVolumetricEfficiency = if (volumetricEfficiency.isFinite()) {
+            volumetricEfficiency.coerceIn(0.40, 1.20)
+        } else {
+            DEFAULT_VOLUMETRIC_EFFICIENCY
+        }
         return copy(
             name = name.trim().ifBlank { DEFAULT_NAME },
-            displacementLiters = displacementLiters.coerceIn(0.6, 8.0),
+            displacementLiters = safeDisplacement,
             fuelCalibrationPercent = fuelCalibrationPercent.coerceIn(50, 150),
-            volumetricEfficiency = volumetricEfficiency.coerceIn(0.40, 1.20),
+            volumetricEfficiency = safeVolumetricEfficiency,
             coolantWarningC = safeWarning,
             coolantCriticalC = safeCritical,
             coldEngineRpmLimit = safeColdRpm,
@@ -65,5 +75,7 @@ data class UnifiedVehicleProfile(
 
     companion object {
         const val DEFAULT_NAME = "Meu Carro"
+        const val DEFAULT_DISPLACEMENT_LITERS = 1.6
+        const val DEFAULT_VOLUMETRIC_EFFICIENCY = 0.82
     }
 }

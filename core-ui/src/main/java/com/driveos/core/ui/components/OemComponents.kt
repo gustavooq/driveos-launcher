@@ -63,25 +63,38 @@ fun OemCard(
     val stroke = BorderStroke(theme.palette.cardBorderWidth, borderColor ?: theme.palette.border)
 
     val interactiveModifier = when {
-        onClick != null || onLongClick != null -> Modifier
-            .clip(shape)
-            .combinedClickable(
-                onClick = { onClick?.invoke() },
-                onLongClick = onLongClick
-            )
+        onLongClick != null -> Modifier.combinedClickable(
+            onClick = { onClick?.invoke() },
+            onLongClick = onLongClick
+        )
         else -> Modifier
     }
 
-    Surface(
-        modifier = modifier.then(interactiveModifier),
-        shape = shape,
-        color = bg,
-        border = stroke
-    ) {
-        Column(
-            modifier = Modifier.padding(contentPadding),
-            content = content
-        )
+    if (onClick != null && onLongClick == null) {
+        Surface(
+            onClick = onClick,
+            modifier = modifier,
+            shape = shape,
+            color = bg,
+            border = stroke
+        ) {
+            Column(
+                modifier = Modifier.padding(contentPadding),
+                content = content
+            )
+        }
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = bg,
+            border = stroke
+        ) {
+            Column(
+                modifier = interactiveModifier.padding(contentPadding),
+                content = content
+            )
+        }
     }
 }
 
@@ -282,7 +295,7 @@ fun <T> OemSegmentedControl(
                     ) {
                         Text(
                             text = labelProvider(option),
-                            color = if (isSelected) Color.White else palette.textSecondary,
+                            color = if (isSelected) theme.onAccent else palette.textSecondary,
                             fontFamily = theme.uiFont,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                             fontSize = (13 * theme.scaleFactor).coerceAtMost(17f).sp,

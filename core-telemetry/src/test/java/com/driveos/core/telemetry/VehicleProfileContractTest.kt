@@ -92,4 +92,23 @@ class VehicleProfileContractTest {
         assertEquals(102, valid.coolantWarningC)
         assertEquals(110, valid.coolantCriticalC)
     }
+
+    @Test
+    fun sanitizedReplacesNonFiniteValuesWithDefaults() {
+        val nanProfile = UnifiedVehicleProfile(
+            displacementLiters = Double.NaN,
+            volumetricEfficiency = Double.NaN
+        ).sanitized()
+
+        assertEquals(1.6, nanProfile.displacementLiters, 0.0001)
+        assertEquals(0.82, nanProfile.volumetricEfficiency, 0.0001)
+
+        val infProfile = UnifiedVehicleProfile(
+            displacementLiters = Double.POSITIVE_INFINITY,
+            volumetricEfficiency = Double.NEGATIVE_INFINITY
+        ).sanitized()
+
+        assertEquals(1.6, infProfile.displacementLiters, 0.0001)
+        assertEquals(0.82, infProfile.volumetricEfficiency, 0.0001)
+    }
 }
