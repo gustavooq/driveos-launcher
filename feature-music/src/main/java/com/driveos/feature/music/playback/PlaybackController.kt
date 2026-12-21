@@ -107,12 +107,41 @@ class PlaybackController(private val context: Context) {
         playQueueInternal(controller, tracks, safeIndex)
     }
 
-    private fun playQueueInternal(controller: MediaController, tracks: List<Track>, safeIndex: Int) {
+    private fun playQueueInternal(
+        controller: MediaController,
+        tracks: List<Track>,
+        safeIndex: Int,
+        startPositionMs: Long = 0L
+    ) {
         val items = tracks.map(MediaItemMapper::toMediaItem)
-        controller.setMediaItems(items, safeIndex, 0L)
+        controller.setMediaItems(items, safeIndex, startPositionMs.coerceAtLeast(0L))
         controller.prepare()
         controller.play()
         pushStateFromController()
+    }
+
+    fun playResumedQueue(
+        tracks: List<Track>,
+        startIndex: Int,
+        startPositionMs: Long,
+        shuffle: Boolean,
+        repeatMode: RepeatMode
+    ) {
+        if (tracks.isEmpty()) return
+        val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
+        val controller = mediaController
+        if (controller == null) {
+            pendingQueueStitch = null
+            pendingPlaybackCommand = { connected ->
+                connected.shuffleModeEnabled = shuffle
+                connected.repeatMode = toMedia3RepeatMode(repeatMode)
+                playQueueInternal(connected, tracks, safeIndex, startPositionMs)
+            }
+            return
+        }
+        controller.shuffleModeEnabled = shuffle
+        controller.repeatMode = toMedia3RepeatMode(repeatMode)
+        playQueueInternal(controller, tracks, safeIndex, startPositionMs)
     }
 
     fun playCachedTrack(
