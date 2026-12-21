@@ -13,6 +13,7 @@ import com.driveos.core.ui.theme.DriveOsPalettes
 import com.driveos.core.ui.theme.FontPreset
 import com.driveos.core.ui.theme.ReadingScale
 import com.driveos.core.ui.theme.ThemeColorMode
+import com.driveos.launcher.data.apps.FavoritesSlotManager
 import com.driveos.launcher.data.model.ClockAlignment
 import com.driveos.launcher.data.model.ClockFormat
 import com.driveos.launcher.data.model.ClockSize
@@ -97,7 +98,7 @@ class SettingsRepository(private val context: Context) {
                 ?: LauncherSettings.NATIVE_MUSIC_TOKEN,
             customFallbackCoverPath = prefs[Keys.CUSTOM_FALLBACK_COVER_PATH],
             lastMediaPackage = prefs[Keys.LAST_MEDIA_PACKAGE],
-            favoriteApps = decodeFavoriteMap(prefs[Keys.FAVORITE_APPS]),
+            favoriteApps = FavoritesSlotManager.ensureInvariant(decodeFavoriteMap(prefs[Keys.FAVORITE_APPS])),
             hiddenApps = decodeList(prefs[Keys.HIDDEN_APPS]).toSet(),
             drawerCustomOrder = decodeList(prefs[Keys.DRAWER_CUSTOM_ORDER]),
             drawerIconSize = DrawerIconSize.fromId(prefs[Keys.DRAWER_ICON_SIZE]),
@@ -240,13 +241,23 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setFavoriteSlot(slot: Int, componentName: String?) {
         context.dataStore.edit { prefs ->
-            val current = decodeFavoriteMap(prefs[Keys.FAVORITE_APPS]).toMutableMap()
-            if (componentName.isNullOrBlank()) {
-                current.remove(slot)
-            } else {
-                current[slot] = componentName
-            }
-            prefs[Keys.FAVORITE_APPS] = encodeFavoriteMap(current)
+            val updated = FavoritesSlotManager.setAppAtSlot(
+                current = decodeFavoriteMap(prefs[Keys.FAVORITE_APPS]),
+                slot = slot,
+                componentName = componentName
+            )
+            prefs[Keys.FAVORITE_APPS] = encodeFavoriteMap(updated)
+        }
+    }
+
+    suspend fun moveFavoriteSlot(fromSlot: Int, toSlot: Int) {
+        context.dataStore.edit { prefs ->
+            val updated = FavoritesSlotManager.moveSlot(
+                current = decodeFavoriteMap(prefs[Keys.FAVORITE_APPS]),
+                fromSlot = fromSlot,
+                toSlot = toSlot
+            )
+            prefs[Keys.FAVORITE_APPS] = encodeFavoriteMap(updated)
         }
     }
 
@@ -285,7 +296,7 @@ class SettingsRepository(private val context: Context) {
                 if (idx > 0) {
                     val slot = pair.substring(0, idx).toIntOrNull()
                     val component = pair.substring(idx + 1)
-                    if (slot != null && slot in 0 until LauncherSettings.MAX_FAVORITE_SLOTS && component.isNotBlank()) {
+                    if (slot != null && slot in 0..FavoritesSlotManager.VALID_SLOT_RANGE_END && component.isNotBlank()) {
                         put(slot, component)
                     }
                 }

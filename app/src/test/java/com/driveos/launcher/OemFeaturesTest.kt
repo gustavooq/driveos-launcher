@@ -14,6 +14,9 @@ import com.driveos.launcher.data.model.MediaState
 import com.driveos.launcher.data.model.PrimaryCardSlot
 import com.driveos.launcher.data.model.SecondaryBottomSlot
 import com.driveos.launcher.data.model.SecondaryTopSlot
+import com.driveos.launcher.ui.components.OemIconType
+import com.driveos.launcher.ui.components.resolveOemIconType
+import com.driveos.launcher.ui.welcome.greetingForHour
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -71,5 +74,33 @@ class OemFeaturesTest {
         assertFalse(media.isFromNotificationFallback)
         assertNull(media.cachedArtworkPath)
         assertNull(media.albumArtUri)
+    }
+
+    @Test
+    fun resolveOemIconType_andGreetingForHour_mapExpectedValues() {
+        assertEquals(
+            OemIconType.NATIVE_MUSIC,
+            resolveOemIconType(LauncherSettings.NATIVE_MUSIC_TOKEN, "Música")
+        )
+        assertEquals(
+            OemIconType.MAPS,
+            resolveOemIconType("com.google.android.apps.maps", "Maps")
+        )
+        assertEquals(
+            OemIconType.WAZE,
+            resolveOemIconType("com.waze", "Waze")
+        )
+        assertEquals(
+            OemIconType.SPOTIFY,
+            resolveOemIconType("com.spotify.music", "Spotify")
+        )
+        assertNull(resolveOemIconType("com.unknown.app", "Custom"))
+
+        assertEquals("Bom dia", greetingForHour(5))
+        assertEquals("Bom dia", greetingForHour(11))
+        assertEquals("Boa tarde", greetingForHour(12))
+        assertEquals("Boa tarde", greetingForHour(17))
+        assertEquals("Boa noite", greetingForHour(18))
+        assertEquals("Boa noite", greetingForHour(3))
     }
 }
