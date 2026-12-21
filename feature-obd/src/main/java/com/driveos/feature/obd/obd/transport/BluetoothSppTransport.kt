@@ -24,8 +24,16 @@ class BluetoothSppTransport(
     private val deviceDisplayName: String
 ) : ObdTransport {
 
+    private val stateLock = Any()
+    private var connectionGeneration: Long = 0L
+
+    @Volatile
     private var socket: BluetoothSocket? = null
+
+    @Volatile
     private var input: InputStream? = null
+
+    @Volatile
     private var output: OutputStream? = null
 
     override val transportName: String = "Bluetooth SPP ($deviceDisplayName)"
@@ -35,7 +43,9 @@ class BluetoothSppTransport(
 
     @SuppressLint("MissingPermission")
     override suspend fun connect() = withContext(Dispatchers.IO) {
-        disconnectInternal()
+        val (previous, attemptGen) = detachAndAdvanceGeneration()
+        closeQuietly(previous.input, previous.output, previous.socket)
+
         val adapter = getBluetoothAdapter(context)
             ?: throw ObdTransportException("Bluetooth indisponível neste dispositivo.")
         if (!adapter.isEnabled) {
@@ -51,25 +61,61 @@ class BluetoothSppTransport(
         runCatching { adapter.cancelDiscovery() }
 
         // Try secure SPP first; fallback to insecure RFCOMM (essential for many Android head units / clones)
-        val connectedSocket = try {
-            device.createRfcommSocketToServiceRecord(SPP_UUID).apply { connect() }
-        } catch (_: IOException) {
-            try {
-                device.createInsecureRfcommSocketToServiceRecord(SPP_UUID).apply { connect() }
-            } catch (insecureError: IOException) {
+        var connectedSocket: BluetoothSocket? = null
+        var sockInput: InputStream? = null
+        var sockOutput: OutputStream? = null
+        var installed = false
+        try {
+            val secureSocket = openCandidateSocket(device)
+            connectedSocket = if (secureSocket != null) {
+                secureSocket
+            } else {
+                if (!isCurrentGeneration(attemptGen)) {
+                    throw ObdTransportException("Conexão Bluetooth cancelada.")
+                }
+                openFallbackSocket(device)
+            }
+
+            if (!isCurrentGeneration(attemptGen)) {
+                throw ObdTransportException("Conexão Bluetooth cancelada.")
+            }
+
+            sockInput = connectedSocket.inputStream
+            sockOutput = connectedSocket.outputStream
+
+            installed = synchronized(stateLock) {
+                if (connectionGeneration != attemptGen) {
+                    false
+                } else {
+                    socket = connectedSocket
+                    input = sockInput
+                    output = sockOutput
+                    true
+                }
+            }
+            if (!installed) {
+                throw ObdTransportException("Conexão Bluetooth cancelada.")
+            }
+
+            // Drain any stale bytes already sitting in the buffer
+            drainInputBuffer(sockInput)
+        } catch (e: ObdTransportException) {
+            if (!installed) {
+                closeQuietly(sockInput, sockOutput, connectedSocket)
+            }
+            throw e
+        } catch (e: Throwable) {
+            if (!installed) {
+                closeQuietly(sockInput, sockOutput, connectedSocket)
+            }
+            if (e is IOException) {
                 throw ObdTransportException(
-                    "Não foi possível conectar ao adaptador $deviceDisplayName (${insecureError.message})",
-                    insecureError
+                    "Não foi possível conectar ao adaptador $deviceDisplayName (${e.message})",
+                    e
                 )
             }
+            throw e
         }
-
-        socket = connectedSocket
-        input = connectedSocket.inputStream
-        output = connectedSocket.outputStream
-
-        // Drain any stale bytes already sitting in the buffer
-        drainInputBuffer()
     }
 
     override suspend fun disconnect() = withContext(Dispatchers.IO) {
@@ -77,23 +123,32 @@ class BluetoothSppTransport(
     }
 
     override suspend fun sendCommand(command: String, timeoutMs: Long): String = withContext(Dispatchers.IO) {
-        val out = output ?: throw ObdTransportException("Socket Bluetooth desconectado.")
-        val inp = input ?: throw ObdTransportException("Stream de entrada indisponível.")
+        val activeSocket: BluetoothSocket?
+        val inp: InputStream?
+        val out: OutputStream?
+        synchronized(stateLock) {
+            activeSocket = socket
+            inp = input
+            out = output
+        }
+        val currentSocket = activeSocket ?: throw ObdTransportException("Socket Bluetooth desconectado.")
+        val currentOut = out ?: throw ObdTransportException("Socket Bluetooth desconectado.")
+        val currentIn = inp ?: throw ObdTransportException("Stream de entrada indisponível.")
 
         try {
-            drainInputBuffer()
+            drainInputBuffer(currentIn)
             val payload = (command.trim() + "\r").toByteArray(Charsets.US_ASCII)
-            out.write(payload)
-            out.flush()
+            currentOut.write(payload)
+            currentOut.flush()
 
             val sb = StringBuilder(64)
             val deadline = System.currentTimeMillis() + timeoutMs
             val chunk = ByteArray(128)
 
             while (System.currentTimeMillis() < deadline) {
-                val available = inp.available()
+                val available = currentIn.available()
                 if (available > 0) {
-                    val count = inp.read(chunk, 0, minOf(available, chunk.size))
+                    val count = currentIn.read(chunk, 0, minOf(available, chunk.size))
                     if (count < 0) {
                         throw ObdTransportException("Conexão Bluetooth encerrada pelo adaptador.")
                     }
@@ -107,7 +162,7 @@ class BluetoothSppTransport(
                         }
                     }
                 } else {
-                    if (socket?.isConnected != true) {
+                    if (socket !== currentSocket || !currentSocket.isConnected) {
                         throw ObdTransportException("Socket Bluetooth caiu durante a leitura.")
                     }
                     delay(12L)
@@ -121,13 +176,60 @@ class BluetoothSppTransport(
         } catch (e: ObdTransportException) {
             throw e
         } catch (e: IOException) {
-            disconnectInternal()
+            disconnectIfCurrent(currentSocket)
             throw ObdTransportException("Erro de I/O Bluetooth: ${e.message}", e)
         }
     }
 
-    private fun drainInputBuffer() {
-        val inp = input ?: return
+    @SuppressLint("MissingPermission")
+    private fun openCandidateSocket(device: BluetoothDevice): BluetoothSocket? {
+        val candidate = try {
+            device.createRfcommSocketToServiceRecord(SPP_UUID)
+        } catch (_: IOException) {
+            return null
+        }
+        return try {
+            candidate.connect()
+            candidate
+        } catch (_: IOException) {
+            runCatching { candidate.close() }
+            null
+        } catch (e: Throwable) {
+            runCatching { candidate.close() }
+            throw e
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun openFallbackSocket(device: BluetoothDevice): BluetoothSocket {
+        val fallback = try {
+            device.createInsecureRfcommSocketToServiceRecord(SPP_UUID)
+        } catch (e: IOException) {
+            throw ObdTransportException(
+                "Não foi possível conectar ao adaptador $deviceDisplayName (${e.message})",
+                e
+            )
+        }
+        return try {
+            fallback.connect()
+            fallback
+        } catch (insecureError: IOException) {
+            runCatching { fallback.close() }
+            throw ObdTransportException(
+                "Não foi possível conectar ao adaptador $deviceDisplayName (${insecureError.message})",
+                insecureError
+            )
+        } catch (e: Throwable) {
+            runCatching { fallback.close() }
+            throw e
+        }
+    }
+
+    private fun isCurrentGeneration(expectedGeneration: Long): Boolean = synchronized(stateLock) {
+        connectionGeneration == expectedGeneration
+    }
+
+    private fun drainInputBuffer(inp: InputStream) {
         runCatching {
             val sink = ByteArray(128)
             while (inp.available() > 0) {
@@ -137,14 +239,48 @@ class BluetoothSppTransport(
         }
     }
 
-    private fun disconnectInternal() {
-        runCatching { input?.close() }
-        runCatching { output?.close() }
-        runCatching { socket?.close() }
+    private fun detachAndAdvanceGeneration(): Pair<ConnectionRefs, Long> = synchronized(stateLock) {
+        val refs = ConnectionRefs(socket, input, output)
+        socket = null
         input = null
         output = null
-        socket = null
+        connectionGeneration += 1L
+        refs to connectionGeneration
     }
+
+    private fun disconnectInternal() {
+        val (refs, _) = detachAndAdvanceGeneration()
+        closeQuietly(refs.input, refs.output, refs.socket)
+    }
+
+    private fun disconnectIfCurrent(expectedSocket: BluetoothSocket) {
+        val refs = synchronized(stateLock) {
+            if (socket !== expectedSocket) return
+            val detached = ConnectionRefs(socket, input, output)
+            socket = null
+            input = null
+            output = null
+            connectionGeneration += 1L
+            detached
+        }
+        closeQuietly(refs.input, refs.output, refs.socket)
+    }
+
+    private fun closeQuietly(
+        inp: InputStream?,
+        out: OutputStream?,
+        sock: BluetoothSocket?
+    ) {
+        runCatching { inp?.close() }
+        runCatching { out?.close() }
+        runCatching { sock?.close() }
+    }
+
+    private class ConnectionRefs(
+        val socket: BluetoothSocket?,
+        val input: InputStream?,
+        val output: OutputStream?
+    )
 
     companion object {
         val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
