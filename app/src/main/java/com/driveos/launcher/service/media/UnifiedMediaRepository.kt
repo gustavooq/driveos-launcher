@@ -71,15 +71,24 @@ object UnifiedMediaResolver {
         val safeLastKey = lastSourceKey?.takeIf { it.isNotBlank() && it != ownPackageName }
         val safeDefaultKey = defaultSourceKey.takeIf { it.isNotBlank() && it != ownPackageName }
 
-        val playingCandidates = listOfNotNull(
+        // Real playback sources (active MediaSession or native DriveOS player) ALWAYS outrank
+        // notification/radio fallbacks so a stray notification can never hijack active playback.
+        val realPlayingCandidates = listOfNotNull(
             safeExternal?.takeIf { it.isPlaying },
-            nativeMedia?.takeIf { it.isPlaying },
+            nativeMedia?.takeIf { it.isPlaying }
+        )
+        if (realPlayingCandidates.isNotEmpty()) {
+            return safeLastKey?.let { key -> realPlayingCandidates.firstOrNull { it.packageName == key } }
+                ?: realPlayingCandidates.first()
+        }
+
+        val fallbackPlayingCandidates = listOfNotNull(
             safeNotif?.takeIf { it.isPlaying },
             safeRadio?.takeIf { it.isPlaying }
         )
-        if (playingCandidates.isNotEmpty()) {
-            return safeLastKey?.let { key -> playingCandidates.firstOrNull { it.packageName == key } }
-                ?: playingCandidates.first()
+        if (fallbackPlayingCandidates.isNotEmpty()) {
+            return safeLastKey?.let { key -> fallbackPlayingCandidates.firstOrNull { it.packageName == key } }
+                ?: fallbackPlayingCandidates.first()
         }
 
         val activeCandidates = listOfNotNull(
@@ -222,7 +231,14 @@ class UnifiedMediaRepository(
             }.collect { resolved ->
                 _mediaState.value = resolved
                 val key = resolved.packageName
-                if (resolved.isActive && !key.isNullOrBlank() && key != ownPackageName && key != lastReportedSourceKey) {
+                // Never persist a notification fallback as lastMediaPackage so stray
+                // notifications cannot hijack future source resolution or tap-to-open.
+                if (resolved.isActive &&
+                    !resolved.isFromNotificationFallback &&
+                    !key.isNullOrBlank() &&
+                    key != ownPackageName &&
+                    key != lastReportedSourceKey
+                ) {
                     lastReportedSourceKey = key
                     onActiveSourceKeyChanged(key)
                 }

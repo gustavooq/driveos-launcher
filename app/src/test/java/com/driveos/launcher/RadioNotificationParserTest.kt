@@ -125,4 +125,71 @@ class RadioNotificationParserTest {
         assertEquals("98.5 MHz", resolved.title)
         assertEquals("Rádio FM", resolved.sourceLabel)
     }
+
+    @Test
+    fun rejectsSystemAndShortSubstringFalsePositives() {
+        // Package contains "tw", "atc", "fm" substrings but is NOT a radio/media app
+        assertFalse(
+            RadioNotificationParser.shouldCaptureAsMediaOrRadio(
+                packageName = "com.android.network.watcher.patch",
+                ownPackageName = "com.driveos.launcher",
+                preferredMusicPackage = null,
+                category = null,
+                hasMediaSessionExtra = false,
+                hasMediaStyle = false,
+                isOngoing = true,
+                allTextLines = listOf("Obtain the latest information")
+            )
+        )
+        // Google Play Services ongoing notification
+        assertFalse(
+            RadioNotificationParser.shouldCaptureAsMediaOrRadio(
+                packageName = "com.google.android.gms",
+                ownPackageName = "com.driveos.launcher",
+                preferredMusicPackage = null,
+                category = null,
+                hasMediaSessionExtra = false,
+                hasMediaStyle = false,
+                isOngoing = true,
+                allTextLines = listOf("Obtain permissions for more information")
+            )
+        )
+        // Clock time like "AM 12:30" must not match as AM radio
+        assertFalse(RadioNotificationParser.isRadioText("Alarm set for AM 12:30"))
+        // Real FM frequency still matches
+        assertTrue(RadioNotificationParser.isRadioText("FM 98.5"))
+        assertTrue(RadioNotificationParser.isRadioText("102.9 MHz"))
+    }
+
+    @Test
+    fun unifiedMediaResolver_playingNativeAlwaysBeatsNotificationFallbackEvenIfLastKeyMatchesFallback() {
+        val playingNative = NativeMusicSnapshot(
+            isPlaying = true,
+            isPrepared = true,
+            title = "Minha Música",
+            artist = "Artista Local"
+        )
+        val staleOrFakeNotif = MediaState(
+            isActive = true,
+            isPlaying = true,
+            title = "Obtain permissions",
+            artist = "Extra info",
+            packageName = "com.stale.notif",
+            isFromNotificationFallback = true
+        )
+
+        val resolved = UnifiedMediaResolver.resolve(
+            native = playingNative,
+            externalSession = MediaState(),
+            notifFallback = staleOrFakeNotif,
+            radio = null,
+            lastSourceKey = "com.stale.notif",
+            defaultSourceKey = LauncherSettings.NATIVE_MUSIC_TOKEN,
+            ownPackageName = "com.driveos.launcher"
+        )
+
+        assertEquals(LauncherSettings.NATIVE_MUSIC_TOKEN, resolved.packageName)
+        assertEquals("Minha Música", resolved.title)
+        assertFalse(resolved.isFromNotificationFallback)
+    }
 }

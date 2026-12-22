@@ -12,25 +12,47 @@ data class ParsedMediaNotification(
 )
 
 /**
- * Pure parser and heuristic classifier for media and OEM head-unit radio notifications,
- * supporting custom RemoteViews, EXTRA_BIG_TEXT, tickerText, and non-ongoing radio alerts.
+ * Pure parser and strict heuristic classifier for media and OEM head-unit radio notifications,
+ * supporting custom RemoteViews, EXTRA_BIG_TEXT, and tickerText while rejecting generic system
+ * or background-service notifications.
  */
 object RadioNotificationParser {
 
+    // Specific OEM head-unit / radio / music package prefixes and names.
+    // Avoids short substrings like "tw", "fm", "qf", "atc" that match unrelated apps.
     private val oemMediaPackageKeywords = listOf(
-        "radio", "fm", "tuner", "music", "audio", "player", "media",
-        "syu", "fyt", "tw", "topway", "ts.main", "xyauto", "microntek",
-        "qf", "hct", "jancar", "nwd", "autochips", "atc", "choiceway",
-        "zjinnova", "car.radio", "carui", "headunit"
+        "radio", "tuner", "fmradio", "amradio", "music",
+        "com.syu", "com.fyt", "com.tw.", "topway", "com.ts.main",
+        "xyauto", "microntek", "com.qf.", "com.hct.", "jancar",
+        "com.nwd.", "autochips", "choiceway", "zjinnova",
+        "car.radio", "carui", "headunit"
     )
 
-    private val radioPackageKeywords = listOf("radio", "fm", "tuner")
+    private val radioPackageKeywords = listOf("radio", "fmradio", "amradio", "tuner")
 
-    private val fmFrequencyRegex = Regex("""\b(8[7-9]|9\d|10[0-8])([.,]\d{1,2})?\s*MHz\b""", RegexOption.IGNORE_CASE)
-    private val amFrequencyRegex = Regex("""\b(5\d{2}|[6-9]\d{2}|1[0-7]\d{2})\s*kHz\b""", RegexOption.IGNORE_CASE)
-    private val bandFreqRegex = Regex("""\b(FM|AM)\s*[1-3]?\s*[-:]?\s*\d{2,4}([.,]\d{1,2})?\b""", RegexOption.IGNORE_CASE)
-    private val radioLabelRegex = Regex("""\b(r[aá]dio\s*(fm|am)?|fm\s*radio|am\s*radio)\b""", RegexOption.IGNORE_CASE)
-    private val amIndicatorRegex = Regex("""\b(AM\s*[1-3]?\s*[-:]?\s*\d{3,4}|kHz|r[aá]dio\s*am|am\s*radio)\b""", RegexOption.IGNORE_CASE)
+    private val ignoredSystemPackages = listOf(
+        "android",
+        "com.android.systemui",
+        "com.android.settings",
+        "com.google.android.gms",
+        "com.android.vending",
+        "com.android.phone",
+        "com.android.permissioncontroller"
+    )
+
+    private val fmFrequencyRegex =
+        Regex("""\b(8[7-9]|9\d|10[0-8])([.,]\d{1,2})?\s*MHz\b""", RegexOption.IGNORE_CASE)
+    private val amFrequencyRegex =
+        Regex("""\b(5\d{2}|[6-9]\d{2}|1[0-7]\d{2})\s*kHz\b""", RegexOption.IGNORE_CASE)
+    // Only matches valid FM (87.0–108.9) or AM (500–1799) frequencies, never clock times like "AM 12:30".
+    private val bandFreqRegex = Regex(
+        """\b(FM|AM)\s*[1-3]?\s*[-:]?\s*((8[7-9]|9\d|10[0-8])([.,]\d{1,2})|(5\d{2}|[6-9]\d{2}|1[0-7]\d{2}))(?![:\d])\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val radioLabelRegex =
+        Regex("""\b(r[aá]dio\s*(fm|am)|fm\s*radio|am\s*radio)\b""", RegexOption.IGNORE_CASE)
+    private val amIndicatorRegex =
+        Regex("""\b(AM\s*[1-3]?\s*[-:]?\s*(5\d{2}|[6-9]\d{2}|1[0-7]\d{2})|kHz|r[aá]dio\s*am|am\s*radio)\b""", RegexOption.IGNORE_CASE)
 
     private val mutedOrOffKeywords = listOf("pausad", "mudo", "desligad", "muted", "off")
 
@@ -65,21 +87,20 @@ object RadioNotificationParser {
             return false
         }
 
-        val joined = allTextLines.joinToString(" • ")
-        val looksLikeRadio = isRadioText(joined)
-
-        if (packageName == "com.android.systemui" &&
-            !hasMediaSessionExtra &&
-            !hasMediaStyle &&
-            !looksLikeRadio
-        ) {
+        val lowerPkg = packageName.lowercase()
+        val isIgnoredSystem = ignoredSystemPackages.any { lowerPkg == it } ||
+            lowerPkg.startsWith("com.android.providers.")
+        if (isIgnoredSystem && !hasMediaSessionExtra && !hasMediaStyle) {
             return false
         }
 
         if (packageName == preferredMusicPackage) return true
         if (category == Notification.CATEGORY_TRANSPORT) return true
         if (hasMediaSessionExtra || hasMediaStyle) return true
-        if (looksLikeRadio) return true
+
+        val joined = allTextLines.joinToString(" • ")
+        if (isRadioText(joined)) return true
+
         return isOngoing && isKnownOemMediaPackage(packageName)
     }
 

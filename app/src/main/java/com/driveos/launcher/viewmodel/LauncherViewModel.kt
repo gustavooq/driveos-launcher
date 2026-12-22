@@ -388,7 +388,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return
         }
         if (!appsRepo.launchPackage(pkg)) {
-            showToast("Não foi possível abrir o app de música")
+            openConfiguredDefaultMusicPlayer(
+                attemptedPkg = pkg,
+                onOpenNativeMusic = onOpenNativeMusic
+            )
         }
     }
 
@@ -404,9 +407,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         mediaController.playIdleApp(sourceKey) { pkg ->
             if (!appsRepo.launchPackage(pkg)) {
-                showToast("Não foi possível abrir o app de música")
+                openConfiguredDefaultMusicPlayer(
+                    attemptedPkg = pkg,
+                    onOpenNativeMusic = onOpenNativeMusic
+                )
             }
         }
+    }
+
+    private fun openConfiguredDefaultMusicPlayer(
+        attemptedPkg: String?,
+        onOpenNativeMusic: (MusicEntryScreen) -> Unit
+    ) {
+        val defaultSource = settings.value.defaultMusicSource
+            .takeIf { it.isNotBlank() && it != context.packageName }
+            ?: LauncherSettings.NATIVE_MUSIC_TOKEN
+
+        if (defaultSource == LauncherSettings.NATIVE_MUSIC_TOKEN) {
+            onOpenNativeMusic(MusicEntryScreen.AUTO)
+            return
+        }
+        if (defaultSource != attemptedPkg && appsRepo.launchPackage(defaultSource)) {
+            return
+        }
+        showToast("Não foi possível abrir o app de música")
     }
 
     // Apps & Favorites actions
