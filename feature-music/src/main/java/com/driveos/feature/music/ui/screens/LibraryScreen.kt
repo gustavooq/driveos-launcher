@@ -499,7 +499,11 @@ private fun OemRailButton(
             .fillMaxWidth()
             .heightIn(min = if (isCompactHeight) 44.dp else 54.dp)
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (isCompactHeight) 44.dp else 54.dp)
+        ) {
             if (selected) {
                 Box(
                     modifier = Modifier
