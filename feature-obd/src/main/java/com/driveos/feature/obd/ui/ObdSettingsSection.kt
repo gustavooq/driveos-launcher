@@ -56,6 +56,7 @@ import com.driveos.core.ui.components.OemSegmentedControl
 import com.driveos.core.ui.components.OemSettingRow
 import com.driveos.core.ui.components.OemStatusBadge
 import com.driveos.core.ui.theme.LocalDriveOsTheme
+import com.driveos.feature.obd.domain.model.AlertType
 import com.driveos.feature.obd.obd.model.SimulatorScenario
 import kotlinx.coroutines.delay
 
@@ -473,6 +474,41 @@ fun ObdSettingsSection(
                     )
                 }
             )
+
+            Spacer(modifier = Modifier.height(6.dp))
+            HorizontalDivider(color = palette.border)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = "Notificações por tipo de alerta",
+                color = palette.textPrimary,
+                fontFamily = theme.uiFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp
+            )
+            Text(
+                text = "Ative ou desative individualmente cada aviso do OBD-II.",
+                color = palette.textSecondary,
+                fontFamily = theme.uiFont,
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+
+            AlertType.entries.forEachIndexed { index, type ->
+                OemSettingRow(
+                    title = type.label,
+                    subtitle = type.description,
+                    showDivider = index < AlertType.entries.lastIndex,
+                    trailing = {
+                        ObdSwitch(
+                            checked = type !in settings.disabledAlertTypes,
+                            onCheckedChange = { enabled ->
+                                viewModel.setAlertTypeEnabled(type, enabled)
+                            }
+                        )
+                    }
+                )
+            }
 
             Spacer(modifier = Modifier.height(6.dp))
             HorizontalDivider(color = palette.border)

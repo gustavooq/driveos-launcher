@@ -288,6 +288,10 @@ class ObdViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsRepo.setCriticalAlertAudio(enabled) }
     }
 
+    fun setAlertTypeEnabled(type: AlertType, enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setAlertTypeEnabled(type, enabled) }
+    }
+
     fun openBluetoothSettings() {
         if (!PermissionHelper.openBluetoothSettings(getApplication())) {
             postFeedback("Não foi possível abrir as Configurações de Bluetooth neste aparelho.")

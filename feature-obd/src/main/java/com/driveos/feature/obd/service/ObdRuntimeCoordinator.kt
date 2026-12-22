@@ -222,6 +222,14 @@ class ObdRuntimeCoordinator(
                 visibleDashboardPids = updated.activeSlots
                 _speedSourcePreference.value = updated.speedSourcePreference
 
+                val prunedAlerts = synchronized(alertLock) {
+                    alertEngine.pruneDisabled(updated.disabledAlertTypes)
+                }
+                _activeAlerts.value = prunedAlerts
+                if (prunedAlerts.none { !it.isSilenced }) {
+                    alertOverlayController.dismissOverlay()
+                }
+
                 if (updated.simulatorScenario != prevScenario) {
                     (activeTransport as? SimulatedObdTransport)?.scenario = updated.simulatorScenario
                 }
@@ -841,7 +849,12 @@ class ObdRuntimeCoordinator(
             if (state is ConnectionState.Disconnected || state is ConnectionState.Error) {
                 return
             }
-            alertEngine.evaluate(snapshot, latestVehicleProfile, System.currentTimeMillis())
+            alertEngine.evaluate(
+                snapshot = snapshot,
+                profile = latestVehicleProfile,
+                nowMs = System.currentTimeMillis(),
+                disabledTypes = latestSettings.disabledAlertTypes
+            )
         }
         _activeAlerts.value = result.activeAlerts
         result.newlyTriggered.forEach { newAlert ->

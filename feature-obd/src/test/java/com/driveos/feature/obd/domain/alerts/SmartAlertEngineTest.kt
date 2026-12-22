@@ -106,4 +106,28 @@ class SmartAlertEngineTest {
         val off = engine.evaluate(ObdSnapshot(milStatus = MilStatus(false, 0)), profile, 2_000L)
         assertTrue(off.activeAlerts.isEmpty())
     }
+
+    @Test
+    fun `disabled alert types never trigger and are pruned immediately when disabled`() {
+        val engine = SmartAlertEngine()
+        val profile = UnifiedVehicleProfile(coolantWarningC = 105, coolantCriticalC = 112)
+        val snap = ObdSnapshot(
+            mapOf(
+                ObdPidId.COOLANT_TEMP to 107.0,
+                ObdPidId.RPM to 0.0,
+                ObdPidId.BATTERY_VOLTAGE to 11.4
+            )
+        )
+
+        // With LOW_BATTERY_OFF disabled, only COOLANT_HIGH should trigger
+        val disabled = setOf(AlertType.LOW_BATTERY_OFF)
+        engine.evaluate(snap, profile, 0L, disabledTypes = disabled)
+        val fired = engine.evaluate(snap, profile, 6_000L, disabledTypes = disabled)
+        assertEquals(1, fired.activeAlerts.size)
+        assertEquals(AlertType.COOLANT_HIGH, fired.activeAlerts.first().type)
+
+        // Pruning COOLANT_HIGH clears it immediately
+        val afterPrune = engine.pruneDisabled(setOf(AlertType.LOW_BATTERY_OFF, AlertType.COOLANT_HIGH))
+        assertTrue(afterPrune.isEmpty())
+    }
 }

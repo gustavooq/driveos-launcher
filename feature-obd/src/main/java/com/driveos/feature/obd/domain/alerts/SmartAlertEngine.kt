@@ -39,7 +39,22 @@ class SmartAlertEngine {
         return sortedActiveAlerts()
     }
 
-    fun evaluate(snapshot: ObdSnapshot, profile: UnifiedVehicleProfile, nowMs: Long): AlertEvaluationResult {
+    fun pruneDisabled(disabledTypes: Set<AlertType>): List<ActiveAlert> {
+        if (disabledTypes.isNotEmpty()) {
+            disabledTypes.forEach { type ->
+                activeMap.remove(type)
+                conditionSinceMs.remove(type)
+            }
+        }
+        return sortedActiveAlerts()
+    }
+
+    fun evaluate(
+        snapshot: ObdSnapshot,
+        profile: UnifiedVehicleProfile,
+        nowMs: Long,
+        disabledTypes: Set<AlertType> = emptySet()
+    ): AlertEvaluationResult {
         val newlyTriggered = mutableListOf<ActiveAlert>()
         val coolant = snapshot.coolantTempC
         val rpm = snapshot.rpm
@@ -54,6 +69,7 @@ class SmartAlertEngine {
             clearCondition = coolant != null && coolant < (critLimit - 6.0),
             debounceMs = 3_000L,
             nowMs = nowMs,
+            disabled = AlertType.COOLANT_CRITICAL in disabledTypes,
             newlyTriggered = newlyTriggered
         ) {
             ActiveAlert(
@@ -76,6 +92,7 @@ class SmartAlertEngine {
             clearCondition = isCriticalActive || (coolant != null && coolant < (warnLimit - 5.0)),
             debounceMs = 5_000L,
             nowMs = nowMs,
+            disabled = AlertType.COOLANT_HIGH in disabledTypes,
             newlyTriggered = newlyTriggered
         ) {
             ActiveAlert(
@@ -96,6 +113,7 @@ class SmartAlertEngine {
             clearCondition = voltage != null && voltage >= 13.4,
             debounceMs = 10_000L,
             nowMs = nowMs,
+            disabled = AlertType.ALTERNATOR_FAILURE in disabledTypes,
             newlyTriggered = newlyTriggered
         ) {
             val vStr = formatVolt(voltage!!)
@@ -117,6 +135,7 @@ class SmartAlertEngine {
             clearCondition = voltage != null && voltage <= 14.6,
             debounceMs = 5_000L,
             nowMs = nowMs,
+            disabled = AlertType.OVERVOLTAGE in disabledTypes,
             newlyTriggered = newlyTriggered
         ) {
             val vStr = formatVolt(voltage!!)
@@ -138,6 +157,7 @@ class SmartAlertEngine {
             clearCondition = (rpm != null && rpm >= 400.0) || (voltage != null && voltage >= 12.1),
             debounceMs = 5_000L,
             nowMs = nowMs,
+            disabled = AlertType.LOW_BATTERY_OFF in disabledTypes,
             newlyTriggered = newlyTriggered
         ) {
             val vStr = formatVolt(voltage!!)
@@ -160,6 +180,7 @@ class SmartAlertEngine {
             clearCondition = (coolant != null && coolant >= 60.0) || (rpm != null && rpm < (coldRpmLimit - 500.0)),
             debounceMs = 2_000L,
             nowMs = nowMs,
+            disabled = AlertType.COLD_ENGINE_HIGH_RPM in disabledTypes,
             newlyTriggered = newlyTriggered
         ) {
             ActiveAlert(
@@ -180,6 +201,7 @@ class SmartAlertEngine {
             clearCondition = snapshot.milStatus != null && !milOn,
             debounceMs = 0L,
             nowMs = nowMs,
+            disabled = AlertType.MIL_ACTIVE in disabledTypes,
             newlyTriggered = newlyTriggered
         ) {
             val count = snapshot.milStatus?.dtcCount ?: 0
@@ -207,9 +229,15 @@ class SmartAlertEngine {
         clearCondition: Boolean,
         debounceMs: Long,
         nowMs: Long,
+        disabled: Boolean,
         newlyTriggered: MutableList<ActiveAlert>,
         builder: () -> ActiveAlert
     ) {
+        if (disabled) {
+            activeMap.remove(type)
+            conditionSinceMs.remove(type)
+            return
+        }
         val currentlyActive = activeMap[type]
         if (currentlyActive != null) {
             if (clearCondition) {

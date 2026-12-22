@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.driveos.core.telemetry.SpeedSourcePreference
+import com.driveos.feature.obd.domain.model.AlertType
 import com.driveos.feature.obd.domain.model.DashboardLayoutPreset
 import com.driveos.feature.obd.domain.model.TripSnapshot
 import com.driveos.feature.obd.obd.model.ObdPidCatalog
@@ -34,6 +35,7 @@ class ObdSettingsRepository(private val context: Context) {
         val CLONE_COMPAT = booleanPreferencesKey("clone_compat")
         val BG_MONITORING = booleanPreferencesKey("bg_monitoring")
         val CRITICAL_AUDIO = booleanPreferencesKey("critical_audio")
+        val DISABLED_ALERT_TYPES = stringPreferencesKey("disabled_alert_types")
         val SIMULATOR_ENABLED = booleanPreferencesKey("simulator_enabled")
         val SIMULATOR_SCENARIO = stringPreferencesKey("simulator_scenario")
         val SPEED_SOURCE_PREFERENCE = stringPreferencesKey("speed_source_preference")
@@ -80,6 +82,7 @@ class ObdSettingsRepository(private val context: Context) {
             cloneCompatMode = prefs[Keys.CLONE_COMPAT] ?: false,
             backgroundMonitoringEnabled = prefs[Keys.BG_MONITORING] ?: true,
             criticalAlertAudioEnabled = prefs[Keys.CRITICAL_AUDIO] ?: true,
+            disabledAlertTypes = decodeDisabledAlertTypes(prefs[Keys.DISABLED_ALERT_TYPES]),
             simulatorEnabled = prefs[Keys.SIMULATOR_ENABLED] ?: false,
             simulatorScenario = scenario,
             speedSourcePreference = speedSourcePreference,
@@ -144,6 +147,22 @@ class ObdSettingsRepository(private val context: Context) {
         context.obdDataStore.edit { it[Keys.CRITICAL_AUDIO] = enabled }
     }
 
+    suspend fun setAlertTypeEnabled(type: AlertType, enabled: Boolean) {
+        context.obdDataStore.edit { prefs ->
+            val current = decodeDisabledAlertTypes(prefs[Keys.DISABLED_ALERT_TYPES]).toMutableSet()
+            if (enabled) {
+                current.remove(type)
+            } else {
+                current.add(type)
+            }
+            if (current.isEmpty()) {
+                prefs.remove(Keys.DISABLED_ALERT_TYPES)
+            } else {
+                prefs[Keys.DISABLED_ALERT_TYPES] = current.joinToString(",") { it.name }
+            }
+        }
+    }
+
     suspend fun setSimulatorEnabled(enabled: Boolean) {
         context.obdDataStore.edit { it[Keys.SIMULATOR_ENABLED] = enabled }
     }
@@ -180,5 +199,15 @@ class ObdSettingsRepository(private val context: Context) {
         if (raw.isNullOrBlank()) return defaults
         val parsed = raw.split(",").mapNotNull { ObdPidCatalog.byNameOrNull(it.trim()) }
         return if (parsed.size == defaults.size) parsed else defaults
+    }
+
+    private fun decodeDisabledAlertTypes(raw: String?): Set<AlertType> {
+        if (raw.isNullOrBlank()) return emptySet()
+        return raw.split(",")
+            .mapNotNull { token ->
+                val clean = token.trim()
+                AlertType.entries.firstOrNull { it.name == clean }
+            }
+            .toSet()
     }
 }

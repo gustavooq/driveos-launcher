@@ -1,6 +1,7 @@
 package com.driveos.feature.obd.data.preferences
 
 import com.driveos.core.telemetry.SpeedSourcePreference
+import com.driveos.feature.obd.domain.model.AlertType
 import com.driveos.feature.obd.domain.model.DashboardLayoutPreset
 import com.driveos.feature.obd.domain.model.TripSnapshot
 import com.driveos.feature.obd.obd.model.ObdPidId
@@ -17,6 +18,7 @@ data class ObdSettings(
     val cloneCompatMode: Boolean = false,
     val backgroundMonitoringEnabled: Boolean = true,
     val criticalAlertAudioEnabled: Boolean = true,
+    val disabledAlertTypes: Set<AlertType> = emptySet(),
     val simulatorEnabled: Boolean = false,
     val simulatorScenario: SimulatorScenario = SimulatorScenario.NORMAL_DRIVE,
     val speedSourcePreference: SpeedSourcePreference = SpeedSourcePreference.AUTO_OBD_FIRST,
