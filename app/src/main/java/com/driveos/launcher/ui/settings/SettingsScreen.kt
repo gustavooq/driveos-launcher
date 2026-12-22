@@ -39,6 +39,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Email
@@ -150,6 +151,7 @@ fun SettingsScreen(
     onImportFont: (Uri) -> Unit,
     onReadingScaleChange: (ReadingScale) -> Unit,
     onSwapHomeSidesChange: (Boolean) -> Unit,
+    onUseAudioControlsOnHomeChange: (Boolean) -> Unit,
     onPrimaryCardSlotChange: (PrimaryCardSlot) -> Unit,
     onSecondaryTopSlotChange: (SecondaryTopSlot) -> Unit,
     onSecondaryBottomSlotChange: (SecondaryBottomSlot) -> Unit,
@@ -195,20 +197,29 @@ fun SettingsScreen(
     onRequestNotificationPermission: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
     onObdFeedback: (String) -> Unit,
-    onSendBugReportEmail: () -> Unit,
+    onSendBugReportEmail: () -> Boolean,
+    onCopyText: (label: String, text: String, toastMessage: String) -> Unit,
     onClearDiagnostics: () -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
 
     var editingOemTheme by remember { mutableStateOf(false) }
+    var panelSubScreen by remember { mutableStateOf(PanelSubScreen.NONE) }
+    var showQuickGuide by remember { mutableStateOf(false) }
     var showMusicPickerSheet by remember { mutableStateOf(false) }
     var showDiagnosticsSheet by remember { mutableStateOf(false) }
+    var showBugFallbackSheet by remember { mutableStateOf(false) }
+    var showPixSupportSheet by remember { mutableStateOf(false) }
 
     BackHandler {
         when {
+            showBugFallbackSheet -> showBugFallbackSheet = false
+            showPixSupportSheet -> showPixSupportSheet = false
             showMusicPickerSheet -> showMusicPickerSheet = false
             showDiagnosticsSheet -> showDiagnosticsSheet = false
+            panelSubScreen != PanelSubScreen.NONE -> panelSubScreen = PanelSubScreen.NONE
+            showQuickGuide -> showQuickGuide = false
             editingOemTheme -> editingOemTheme = false
             else -> onBack()
         }
@@ -233,6 +244,8 @@ fun SettingsScreen(
     LaunchedEffect(initialTab) {
         selectedTab = initialTab
         editingOemTheme = false
+        panelSubScreen = PanelSubScreen.NONE
+        showQuickGuide = false
     }
 
     val fontPicker = rememberLauncherForActivityResult(
@@ -313,6 +326,8 @@ fun SettingsScreen(
                             onClick = {
                                 selectedTab = tab
                                 editingOemTheme = false
+                                panelSubScreen = PanelSubScreen.NONE
+                                showQuickGuide = false
                             }
                         )
                     }
@@ -333,27 +348,37 @@ fun SettingsScreen(
                     .padding(horizontal = 32.dp, vertical = 22.dp)
                     .verticalScroll(rememberScrollState())
             ) {
-                if (selectedTab == SettingsTab.THEMES && editingOemTheme) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(bottom = 16.dp)
-                    ) {
-                        IconButton(onClick = { editingOemTheme = false }, modifier = Modifier.size(38.dp)) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "Voltar",
-                                tint = palette.textPrimary
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Tema OEM Clean",
-                            color = palette.textPrimary,
-                            fontFamily = theme.displayFont,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = (26 * theme.scaleFactor).coerceAtMost(32f).sp
+                if (selectedTab == SettingsTab.PANEL && panelSubScreen != PanelSubScreen.NONE) {
+                    SubScreenHeader(
+                        title = if (panelSubScreen == PanelSubScreen.CARDS) "Cards" else "Relógio",
+                        onBack = { panelSubScreen = PanelSubScreen.NONE }
+                    )
+                    if (panelSubScreen == PanelSubScreen.CARDS) {
+                        PanelCardsSubScreen(
+                            settings = settings,
+                            onPrimaryCardSlotChange = onPrimaryCardSlotChange,
+                            onSecondaryTopSlotChange = onSecondaryTopSlotChange,
+                            onSecondaryBottomSlotChange = onSecondaryBottomSlotChange
+                        )
+                    } else {
+                        PanelClockSubScreen(
+                            settings = settings,
+                            onClockFormatChange = onClockFormatChange,
+                            onClockAlignmentChange = onClockAlignmentChange,
+                            onClockSizeChange = onClockSizeChange
                         )
                     }
+                } else if (selectedTab == SettingsTab.INFO && showQuickGuide) {
+                    SubScreenHeader(
+                        title = "Guia rápido",
+                        onBack = { showQuickGuide = false }
+                    )
+                    QuickGuideSubScreen()
+                } else if (selectedTab == SettingsTab.THEMES && editingOemTheme) {
+                    SubScreenHeader(
+                        title = "Tema OEM Clean",
+                        onBack = { editingOemTheme = false }
+                    )
                     OemThemeConfigSection(
                         settings = settings,
                         onThemeColorModeChange = onThemeColorModeChange,
@@ -372,14 +397,11 @@ fun SettingsScreen(
                     when (selectedTab) {
                         SettingsTab.PANEL -> PanelSection(
                             settings = settings,
-                            onPrimaryCardSlotChange = onPrimaryCardSlotChange,
-                            onSecondaryTopSlotChange = onSecondaryTopSlotChange,
-                            onSecondaryBottomSlotChange = onSecondaryBottomSlotChange,
-                            onClockFormatChange = onClockFormatChange,
-                            onClockAlignmentChange = onClockAlignmentChange,
-                            onClockSizeChange = onClockSizeChange,
+                            onOpenCards = { panelSubScreen = PanelSubScreen.CARDS },
+                            onOpenClock = { panelSubScreen = PanelSubScreen.CLOCK },
                             onFullscreenChange = onFullscreenChange,
-                            onSwapHomeSidesChange = onSwapHomeSidesChange
+                            onSwapHomeSidesChange = onSwapHomeSidesChange,
+                            onUseAudioControlsOnHomeChange = onUseAudioControlsOnHomeChange
                         )
 
                         SettingsTab.MUSIC -> MusicTabSection(
@@ -391,11 +413,17 @@ fun SettingsScreen(
                             onRequestAudioPermission = onRequestAudioPermission
                         )
 
-                        SettingsTab.OBD -> ObdSettingsSection(
-                            onRequestBluetoothPermission = onRequestBluetoothPermission,
-                            onRequestNotificationPermission = onRequestNotificationPermission,
-                            onFeedback = onObdFeedback
-                        )
+                        SettingsTab.OBD -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            ObdSettingsSection(
+                                onRequestBluetoothPermission = onRequestBluetoothPermission,
+                                onRequestNotificationPermission = onRequestNotificationPermission,
+                                onFeedback = onObdFeedback
+                            )
+                            VehicleMechanicalProfileCard(
+                                vehicleProfile = vehicleProfile,
+                                onUpdateVehicleMechanical = onUpdateVehicleMechanical
+                            )
+                        }
 
                         SettingsTab.APPEARANCE -> AppearanceSection(
                             settings = settings,
@@ -428,8 +456,7 @@ fun SettingsScreen(
                             onUseCurrentLocationHome = onUseCurrentLocationHome,
                             onUseCurrentLocationWork = onUseCurrentLocationWork,
                             onDrivingModeBlockPopupsChange = onDrivingModeBlockPopupsChange,
-                            onOpenMapsNotificationSettings = onOpenMapsNotificationSettings,
-                            onUpdateVehicleMechanical = onUpdateVehicleMechanical
+                            onOpenMapsNotificationSettings = onOpenMapsNotificationSettings
                         )
 
                         SettingsTab.THEMES -> ThemesSection(
@@ -440,8 +467,14 @@ fun SettingsScreen(
                         )
 
                         SettingsTab.INFO -> InfoSection(
+                            onOpenQuickGuide = { showQuickGuide = true },
                             onOpenPermissionsTab = { selectedTab = SettingsTab.PERMISSIONS },
-                            onSendBugReportEmail = onSendBugReportEmail,
+                            onOpenPixSupport = { showPixSupportSheet = true },
+                            onSendBugReportEmail = {
+                                if (!onSendBugReportEmail()) {
+                                    showBugFallbackSheet = true
+                                }
+                            },
                             onOpenHiddenDiagnostics = { showDiagnosticsSheet = true }
                         )
 
@@ -481,6 +514,64 @@ fun SettingsScreen(
                 onDismiss = { showDiagnosticsSheet = false }
             )
         }
+
+        if (showPixSupportSheet) {
+            PixSupportSheet(
+                onCopyPixKey = {
+                    onCopyText("Chave Pix", PIX_KEY, "Chave Pix copiada ✓")
+                },
+                onDismiss = { showPixSupportSheet = false }
+            )
+        }
+
+        if (showBugFallbackSheet) {
+            BugReportFallbackSheet(
+                onCopyEmail = {
+                    onCopyText("E-mail de suporte", SUPPORT_EMAIL, "E-mail copiado ✓")
+                },
+                onDismiss = { showBugFallbackSheet = false }
+            )
+        }
+    }
+}
+
+private enum class PanelSubScreen {
+    NONE, CARDS, CLOCK
+}
+
+private enum class EditableHomeCard {
+    PRIMARY, SECONDARY_TOP, SECONDARY_BOTTOM
+}
+
+private const val PIX_KEY = "76a1703a-20d4-445f-97d4-502e085efc86"
+private const val SUPPORT_EMAIL = "suporteprontobot@gmail.com"
+
+@Composable
+private fun SubScreenHeader(
+    title: String,
+    onBack: () -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(bottom = 16.dp)
+    ) {
+        IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = "Voltar",
+                tint = palette.textPrimary
+            )
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = title,
+            color = palette.textPrimary,
+            fontFamily = theme.displayFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = (26 * theme.scaleFactor).coerceAtMost(32f).sp
+        )
     }
 }
 
@@ -558,71 +649,43 @@ private fun driveOsSwitchColors() = SwitchDefaults.colors(
 @Composable
 private fun PanelSection(
     settings: LauncherSettings,
-    onPrimaryCardSlotChange: (PrimaryCardSlot) -> Unit,
-    onSecondaryTopSlotChange: (SecondaryTopSlot) -> Unit,
-    onSecondaryBottomSlotChange: (SecondaryBottomSlot) -> Unit,
-    onClockFormatChange: (ClockFormat) -> Unit,
-    onClockAlignmentChange: (ClockAlignment) -> Unit,
-    onClockSizeChange: (ClockSize) -> Unit,
+    onOpenCards: () -> Unit,
+    onOpenClock: () -> Unit,
     onFullscreenChange: (Boolean) -> Unit,
-    onSwapHomeSidesChange: (Boolean) -> Unit
+    onSwapHomeSidesChange: (Boolean) -> Unit,
+    onUseAudioControlsOnHomeChange: (Boolean) -> Unit
 ) {
+    val palette = LocalDriveOsTheme.current.palette
     val switchColors = driveOsSwitchColors()
 
-    OemSettingRow(title = "Card Grande") {
-        OemSegmentedControl(
-            options = PrimaryCardSlot.entries,
-            selected = settings.primaryCardSlot,
-            labelProvider = { it.label },
-            onSelect = onPrimaryCardSlotChange
+    OemSettingRow(
+        title = "Cards",
+        subtitle = "Escolha o conteúdo de cada card da tela inicial",
+        onClick = onOpenCards
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = palette.textTertiary
         )
     }
 
-    OemSettingRow(title = "Card Superior") {
-        OemSegmentedControl(
-            options = SecondaryTopSlot.entries,
-            selected = settings.secondaryTopSlot,
-            labelProvider = { it.label },
-            onSelect = onSecondaryTopSlotChange
+    OemSettingRow(
+        title = "Relógio",
+        subtitle = "Formato 24h/12h, alinhamento e tamanho do card",
+        onClick = onOpenClock
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = palette.textTertiary
         )
     }
 
-    OemSettingRow(title = "Card Inferior") {
-        OemSegmentedControl(
-            options = SecondaryBottomSlot.entries,
-            selected = settings.secondaryBottomSlot,
-            labelProvider = { it.label },
-            onSelect = onSecondaryBottomSlotChange
-        )
-    }
-
-    OemSettingRow(title = "Relógio") {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OemSegmentedControl(
-                options = ClockFormat.entries,
-                selected = settings.clockFormat,
-                labelProvider = { it.label },
-                onSelect = onClockFormatChange
-            )
-            OemSegmentedControl(
-                options = ClockAlignment.entries,
-                selected = settings.clockAlignment,
-                labelProvider = { if (it == ClockAlignment.LEFT) "Esquerda" else "Centro" },
-                onSelect = onClockAlignmentChange
-            )
-            OemSegmentedControl(
-                options = ClockSize.entries,
-                selected = settings.clockSize,
-                labelProvider = { if (it == ClockSize.EXTRA_LARGE) "Extra" else it.label },
-                onSelect = onClockSizeChange
-            )
-        }
-    }
-
-    OemSettingRow(title = "Modo Tela Cheia") {
+    OemSettingRow(
+        title = "Modo Tela Cheia",
+        subtitle = "Ocultar barra de status e navegação do Android"
+    ) {
         Switch(
             checked = settings.fullscreenMode,
             onCheckedChange = onFullscreenChange,
@@ -630,12 +693,312 @@ private fun PanelSection(
         )
     }
 
-    OemSettingRow(title = "Inverter", showDivider = false) {
+    OemSettingRow(
+        title = "Inverter",
+        subtitle = "Trocar lados esquerdo e direito da tela inicial"
+    ) {
         Switch(
             checked = settings.swapHomeSides,
             onCheckedChange = onSwapHomeSidesChange,
             colors = switchColors
         )
+    }
+
+    OemSettingRow(
+        title = "Controles",
+        subtitle = "Trocar Casa/Trabalho/Mapa por Volume -, Mudo e Volume +",
+        showDivider = false
+    ) {
+        Switch(
+            checked = settings.useAudioControlsOnHome,
+            onCheckedChange = onUseAudioControlsOnHomeChange,
+            colors = switchColors
+        )
+    }
+}
+
+@Composable
+private fun PanelCardsSubScreen(
+    settings: LauncherSettings,
+    onPrimaryCardSlotChange: (PrimaryCardSlot) -> Unit,
+    onSecondaryTopSlotChange: (SecondaryTopSlot) -> Unit,
+    onSecondaryBottomSlotChange: (SecondaryBottomSlot) -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+    var selectedCard by remember { mutableStateOf(EditableHomeCard.PRIMARY) }
+
+    val primaryBlock: @Composable (Modifier) -> Unit = { mod ->
+        val isSelected = selectedCard == EditableHomeCard.PRIMARY
+        MiniPreviewCard(
+            badge = "Principal",
+            label = settings.primaryCardSlot.label,
+            selected = isSelected,
+            onClick = { selectedCard = EditableHomeCard.PRIMARY },
+            modifier = mod
+        )
+    }
+
+    val secondaryBlock: @Composable (Modifier) -> Unit = { mod ->
+        Column(
+            modifier = mod,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            MiniPreviewCard(
+                badge = "Superior",
+                label = settings.secondaryTopSlot.label,
+                selected = selectedCard == EditableHomeCard.SECONDARY_TOP,
+                onClick = { selectedCard = EditableHomeCard.SECONDARY_TOP },
+                modifier = Modifier
+                    .weight(0.68f)
+                    .fillMaxWidth()
+            )
+            MiniPreviewCard(
+                badge = "Inferior",
+                label = settings.secondaryBottomSlot.label,
+                selected = selectedCard == EditableHomeCard.SECONDARY_BOTTOM,
+                onClick = { selectedCard = EditableHomeCard.SECONDARY_BOTTOM },
+                compact = true,
+                modifier = Modifier
+                    .weight(0.32f)
+                    .fillMaxWidth()
+            )
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text(
+            text = "Toque em um dos cards na prévia abaixo para alterar o conteúdo.",
+            color = palette.textSecondary,
+            fontFamily = theme.uiFont,
+            fontSize = (14 * theme.scaleFactor).coerceAtMost(18f).sp
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(if (theme.isDark) Color(0xFF0A0C0F) else palette.surfaceElevated)
+                .border(1.dp, palette.border, RoundedCornerShape(20.dp))
+                .padding(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (settings.swapHomeSides) {
+                    secondaryBlock(Modifier.weight(0.42f).fillMaxHeight())
+                    primaryBlock(Modifier.weight(0.58f).fillMaxHeight())
+                } else {
+                    primaryBlock(Modifier.weight(0.58f).fillMaxHeight())
+                    secondaryBlock(Modifier.weight(0.42f).fillMaxHeight())
+                }
+            }
+        }
+
+        OemCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)) {
+            val selectedTitle = when (selectedCard) {
+                EditableHomeCard.PRIMARY -> "Card Principal"
+                EditableHomeCard.SECONDARY_TOP -> "Card Superior"
+                EditableHomeCard.SECONDARY_BOTTOM -> "Card Inferior"
+            }
+            Text(
+                text = "Tipo para: $selectedTitle",
+                color = palette.textPrimary,
+                fontFamily = theme.uiFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = (15 * theme.scaleFactor).coerceAtMost(19f).sp
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            when (selectedCard) {
+                EditableHomeCard.PRIMARY -> OemSegmentedControl(
+                    options = PrimaryCardSlot.entries,
+                    selected = settings.primaryCardSlot,
+                    labelProvider = { it.label },
+                    onSelect = onPrimaryCardSlotChange,
+                    fillWidth = true
+                )
+                EditableHomeCard.SECONDARY_TOP -> OemSegmentedControl(
+                    options = SecondaryTopSlot.entries,
+                    selected = settings.secondaryTopSlot,
+                    labelProvider = { it.label },
+                    onSelect = onSecondaryTopSlotChange,
+                    fillWidth = true
+                )
+                EditableHomeCard.SECONDARY_BOTTOM -> OemSegmentedControl(
+                    options = SecondaryBottomSlot.entries,
+                    selected = settings.secondaryBottomSlot,
+                    labelProvider = { it.label },
+                    onSelect = onSecondaryBottomSlotChange,
+                    fillWidth = true
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniPreviewCard(
+    badge: String,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+    val shape = RoundedCornerShape(16.dp)
+
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = if (selected) theme.accentSoft else palette.surface,
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) theme.accent else palette.border),
+        modifier = modifier
+    ) {
+        if (compact) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = label,
+                    color = palette.textPrimary,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = badge,
+                    color = if (selected) theme.accent else palette.textSecondary,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.sp
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (selected) theme.accent else palette.surfaceElevated
+                ) {
+                    Text(
+                        text = badge,
+                        color = if (selected) theme.onAccent else palette.textSecondary,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+                Text(
+                    text = label,
+                    color = palette.textPrimary,
+                    fontFamily = theme.displayFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PanelClockSubScreen(
+    settings: LauncherSettings,
+    onClockFormatChange: (ClockFormat) -> Unit,
+    onClockAlignmentChange: (ClockAlignment) -> Unit,
+    onClockSizeChange: (ClockSize) -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+    val previewTime = if (settings.clockFormat == ClockFormat.H24) "21:05" else "09:05 PM"
+    val previewFontSp = when (settings.clockSize) {
+        ClockSize.NORMAL -> 36f
+        ClockSize.LARGE -> 44f
+        ClockSize.EXTRA_LARGE -> 52f
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        OemCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(118.dp),
+            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = if (settings.clockAlignment == ClockAlignment.CENTER) {
+                    Alignment.Center
+                } else {
+                    Alignment.CenterStart
+                }
+            ) {
+                Column(
+                    horizontalAlignment = if (settings.clockAlignment == ClockAlignment.CENTER) {
+                        Alignment.CenterHorizontally
+                    } else {
+                        Alignment.Start
+                    }
+                ) {
+                    Text(
+                        text = previewTime,
+                        color = palette.textPrimary,
+                        fontFamily = theme.numericFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = previewFontSp.sp,
+                        lineHeight = previewFontSp.sp
+                    )
+                    Text(
+                        text = "Segunda-feira, 21 de dezembro",
+                        color = palette.textSecondary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+
+        OemSettingRow(title = "Formato") {
+            OemSegmentedControl(
+                options = ClockFormat.entries,
+                selected = settings.clockFormat,
+                labelProvider = { it.label },
+                onSelect = onClockFormatChange
+            )
+        }
+
+        OemSettingRow(title = "Alinhamento") {
+            OemSegmentedControl(
+                options = ClockAlignment.entries,
+                selected = settings.clockAlignment,
+                labelProvider = { it.label },
+                onSelect = onClockAlignmentChange
+            )
+        }
+
+        OemSettingRow(title = "Tamanho", showDivider = false) {
+            OemSegmentedControl(
+                options = ClockSize.entries,
+                selected = settings.clockSize,
+                labelProvider = { it.label },
+                onSelect = onClockSizeChange
+            )
+        }
     }
 }
 
@@ -881,17 +1244,7 @@ private fun VehicleSection(
     onUseCurrentLocationHome: () -> Unit,
     onUseCurrentLocationWork: () -> Unit,
     onDrivingModeBlockPopupsChange: (Boolean) -> Unit,
-    onOpenMapsNotificationSettings: () -> Unit,
-    onUpdateVehicleMechanical: (
-        displacementLiters: Double?,
-        fuelType: FuelType?,
-        fuelCalibrationPercent: Int?,
-        volumetricEfficiency: Double?,
-        coolantWarningC: Int?,
-        coolantCriticalC: Int?,
-        coldEngineRpmLimit: Int?,
-        redlineRpm: Int?
-    ) -> Unit
+    onOpenMapsNotificationSettings: () -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
@@ -1027,125 +1380,7 @@ private fun VehicleSection(
             }
         }
 
-        // 2. Motor & Perfil OBD-II (Flex)
-        OemCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
-            OemSectionTitle(
-                title = "Motor & Calibração (OBD-II / Flex)",
-                subtitle = "Compartilhado com o computador de bordo (MAP/MAF) e os alertas inteligentes."
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            OemSegmentedControl(
-                options = FuelType.entries,
-                selected = vehicleProfile.fuelType,
-                labelProvider = { it.label },
-                onSelect = { selected ->
-                    onUpdateVehicleMechanical(null, selected, null, null, null, null, null, null)
-                },
-                fillWidth = true
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            ProfileStepperRow(
-                label = "Cilindrada do motor",
-                valueText = String.format(Locale.US, "%.1f L", vehicleProfile.displacementLiters).replace('.', ','),
-                onDecrement = {
-                    val next = ((vehicleProfile.displacementLiters * 10).roundToInt() - 1).coerceAtLeast(6) / 10.0
-                    onUpdateVehicleMechanical(next, null, null, null, null, null, null, null)
-                },
-                onIncrement = {
-                    val next = ((vehicleProfile.displacementLiters * 10).roundToInt() + 1).coerceAtMost(80) / 10.0
-                    onUpdateVehicleMechanical(next, null, null, null, null, null, null, null)
-                }
-            )
-            ProfileStepperRow(
-                label = "Calibração de consumo (bomba vs app)",
-                valueText = "${vehicleProfile.fuelCalibrationPercent}%",
-                onDecrement = {
-                    val next = (vehicleProfile.fuelCalibrationPercent - 2).coerceAtLeast(50)
-                    onUpdateVehicleMechanical(null, null, next, null, null, null, null, null)
-                },
-                onIncrement = {
-                    val next = (vehicleProfile.fuelCalibrationPercent + 2).coerceAtMost(150)
-                    onUpdateVehicleMechanical(null, null, next, null, null, null, null, null)
-                }
-            )
-            ProfileStepperRow(
-                label = "Eficiência volumétrica (VE)",
-                valueText = "${(vehicleProfile.volumetricEfficiency * 100).roundToInt()}%",
-                onDecrement = {
-                    val nextPct = ((vehicleProfile.volumetricEfficiency * 100).roundToInt() - 2).coerceAtLeast(40)
-                    onUpdateVehicleMechanical(null, null, null, nextPct / 100.0, null, null, null, null)
-                },
-                onIncrement = {
-                    val nextPct = ((vehicleProfile.volumetricEfficiency * 100).roundToInt() + 2).coerceAtMost(120)
-                    onUpdateVehicleMechanical(null, null, null, nextPct / 100.0, null, null, null, null)
-                }
-            )
-
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = palette.border.copy(alpha = 0.7f),
-                modifier = Modifier.padding(vertical = 8.dp)
-            )
-
-            ProfileStepperRow(
-                label = "Aviso de temperatura alta",
-                valueText = "${vehicleProfile.coolantWarningC} °C",
-                onDecrement = {
-                    val next = (vehicleProfile.coolantWarningC - 1).coerceAtLeast(85)
-                    onUpdateVehicleMechanical(null, null, null, null, next, null, null, null)
-                },
-                onIncrement = {
-                    val maxWarn = (vehicleProfile.coolantCriticalC - 4).coerceAtLeast(85)
-                    val next = (vehicleProfile.coolantWarningC + 1).coerceAtMost(maxWarn)
-                    onUpdateVehicleMechanical(null, null, null, null, next, null, null, null)
-                }
-            )
-            ProfileStepperRow(
-                label = "Alerta crítico de superaquecimento",
-                valueText = "${vehicleProfile.coolantCriticalC} °C",
-                onDecrement = {
-                    val minCrit = vehicleProfile.coolantWarningC + 4
-                    val next = (vehicleProfile.coolantCriticalC - 1).coerceAtLeast(minCrit)
-                    onUpdateVehicleMechanical(null, null, null, null, null, next, null, null)
-                },
-                onIncrement = {
-                    val next = (vehicleProfile.coolantCriticalC + 1).coerceAtMost(135)
-                    onUpdateVehicleMechanical(null, null, null, null, null, next, null, null)
-                }
-            )
-            ProfileStepperRow(
-                label = "Limite de RPM com motor frio (< 60 °C)",
-                valueText = "${vehicleProfile.coldEngineRpmLimit} rpm",
-                onDecrement = {
-                    val next = (vehicleProfile.coldEngineRpmLimit - 250).coerceAtLeast(2000)
-                    onUpdateVehicleMechanical(null, null, null, null, null, null, next, null)
-                },
-                onIncrement = {
-                    val maxCold = (vehicleProfile.redlineRpm - 500).coerceAtLeast(2000)
-                    val next = (vehicleProfile.coldEngineRpmLimit + 250).coerceAtMost(maxCold)
-                    onUpdateVehicleMechanical(null, null, null, null, null, null, next, null)
-                }
-            )
-            ProfileStepperRow(
-                label = "Faixa vermelha (Redline)",
-                valueText = "${vehicleProfile.redlineRpm} rpm",
-                showDivider = false,
-                onDecrement = {
-                    val minRedline = maxOf(4000, vehicleProfile.coldEngineRpmLimit + 500)
-                    val next = (vehicleProfile.redlineRpm - 500).coerceAtLeast(minRedline)
-                    onUpdateVehicleMechanical(null, null, null, null, null, null, null, next)
-                },
-                onIncrement = {
-                    val next = (vehicleProfile.redlineRpm + 500).coerceAtMost(9000)
-                    onUpdateVehicleMechanical(null, null, null, null, null, null, null, next)
-                }
-            )
-        }
-
-        // 3. Navegação & Modo Direção
+        // 2. Navegação & Modo Direção
         OemCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
             OemSectionTitle(
                 title = "Navegação & Modo Direção",
@@ -1227,6 +1462,139 @@ private fun VehicleSection(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VehicleMechanicalProfileCard(
+    vehicleProfile: UnifiedVehicleProfile,
+    onUpdateVehicleMechanical: (
+        displacementLiters: Double?,
+        fuelType: FuelType?,
+        fuelCalibrationPercent: Int?,
+        volumetricEfficiency: Double?,
+        coolantWarningC: Int?,
+        coolantCriticalC: Int?,
+        coldEngineRpmLimit: Int?,
+        redlineRpm: Int?
+    ) -> Unit
+) {
+    val palette = LocalDriveOsTheme.current.palette
+    OemCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
+        OemSectionTitle(
+            title = "Motor & Calibração (OBD-II / Flex)",
+            subtitle = "Compartilhado com o computador de bordo (MAP/MAF) e os alertas inteligentes."
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        OemSegmentedControl(
+            options = FuelType.entries,
+            selected = vehicleProfile.fuelType,
+            labelProvider = { it.label },
+            onSelect = { selected ->
+                onUpdateVehicleMechanical(null, selected, null, null, null, null, null, null)
+            },
+            fillWidth = true
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        ProfileStepperRow(
+            label = "Cilindrada do motor",
+            valueText = String.format(Locale.US, "%.1f L", vehicleProfile.displacementLiters).replace('.', ','),
+            onDecrement = {
+                val next = ((vehicleProfile.displacementLiters * 10).roundToInt() - 1).coerceAtLeast(6) / 10.0
+                onUpdateVehicleMechanical(next, null, null, null, null, null, null, null)
+            },
+            onIncrement = {
+                val next = ((vehicleProfile.displacementLiters * 10).roundToInt() + 1).coerceAtMost(80) / 10.0
+                onUpdateVehicleMechanical(next, null, null, null, null, null, null, null)
+            }
+        )
+        ProfileStepperRow(
+            label = "Calibração de consumo (bomba vs app)",
+            valueText = "${vehicleProfile.fuelCalibrationPercent}%",
+            onDecrement = {
+                val next = (vehicleProfile.fuelCalibrationPercent - 2).coerceAtLeast(50)
+                onUpdateVehicleMechanical(null, null, next, null, null, null, null, null)
+            },
+            onIncrement = {
+                val next = (vehicleProfile.fuelCalibrationPercent + 2).coerceAtMost(150)
+                onUpdateVehicleMechanical(null, null, next, null, null, null, null, null)
+            }
+        )
+        ProfileStepperRow(
+            label = "Eficiência volumétrica (VE)",
+            valueText = "${(vehicleProfile.volumetricEfficiency * 100).roundToInt()}%",
+            onDecrement = {
+                val nextPct = ((vehicleProfile.volumetricEfficiency * 100).roundToInt() - 2).coerceAtLeast(40)
+                onUpdateVehicleMechanical(null, null, null, nextPct / 100.0, null, null, null, null)
+            },
+            onIncrement = {
+                val nextPct = ((vehicleProfile.volumetricEfficiency * 100).roundToInt() + 2).coerceAtMost(120)
+                onUpdateVehicleMechanical(null, null, null, nextPct / 100.0, null, null, null, null)
+            }
+        )
+
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = palette.border.copy(alpha = 0.7f),
+            modifier = Modifier.padding(vertical = 8.dp)
+        )
+
+        ProfileStepperRow(
+            label = "Aviso de temperatura alta",
+            valueText = "${vehicleProfile.coolantWarningC} °C",
+            onDecrement = {
+                val next = (vehicleProfile.coolantWarningC - 1).coerceAtLeast(85)
+                onUpdateVehicleMechanical(null, null, null, null, next, null, null, null)
+            },
+            onIncrement = {
+                val maxWarn = (vehicleProfile.coolantCriticalC - 4).coerceAtLeast(85)
+                val next = (vehicleProfile.coolantWarningC + 1).coerceAtMost(maxWarn)
+                onUpdateVehicleMechanical(null, null, null, null, next, null, null, null)
+            }
+        )
+        ProfileStepperRow(
+            label = "Alerta crítico de superaquecimento",
+            valueText = "${vehicleProfile.coolantCriticalC} °C",
+            onDecrement = {
+                val minCrit = vehicleProfile.coolantWarningC + 4
+                val next = (vehicleProfile.coolantCriticalC - 1).coerceAtLeast(minCrit)
+                onUpdateVehicleMechanical(null, null, null, null, null, next, null, null)
+            },
+            onIncrement = {
+                val next = (vehicleProfile.coolantCriticalC + 1).coerceAtMost(135)
+                onUpdateVehicleMechanical(null, null, null, null, null, next, null, null)
+            }
+        )
+        ProfileStepperRow(
+            label = "Limite de RPM com motor frio (< 60 °C)",
+            valueText = "${vehicleProfile.coldEngineRpmLimit} rpm",
+            onDecrement = {
+                val next = (vehicleProfile.coldEngineRpmLimit - 250).coerceAtLeast(2000)
+                onUpdateVehicleMechanical(null, null, null, null, null, null, next, null)
+            },
+            onIncrement = {
+                val maxCold = (vehicleProfile.redlineRpm - 500).coerceAtLeast(2000)
+                val next = (vehicleProfile.coldEngineRpmLimit + 250).coerceAtMost(maxCold)
+                onUpdateVehicleMechanical(null, null, null, null, null, null, next, null)
+            }
+        )
+        ProfileStepperRow(
+            label = "Faixa vermelha (Redline)",
+            valueText = "${vehicleProfile.redlineRpm} rpm",
+            showDivider = false,
+            onDecrement = {
+                val minRedline = maxOf(4000, vehicleProfile.coldEngineRpmLimit + 500)
+                val next = (vehicleProfile.redlineRpm - 500).coerceAtLeast(minRedline)
+                onUpdateVehicleMechanical(null, null, null, null, null, null, null, next)
+            },
+            onIncrement = {
+                val next = (vehicleProfile.redlineRpm + 500).coerceAtMost(9000)
+                onUpdateVehicleMechanical(null, null, null, null, null, null, null, next)
+            }
+        )
     }
 }
 
@@ -1556,79 +1924,57 @@ private fun OemThemeConfigSection(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun InfoSection(
+    onOpenQuickGuide: () -> Unit,
     onOpenPermissionsTab: () -> Unit,
+    onOpenPixSupport: () -> Unit,
     onSendBugReportEmail: () -> Unit,
     onOpenHiddenDiagnostics: () -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
 
-    val guides = remember {
-        listOf(
-            "Player nativo Música e apps externos" to "Em Configurações → Música, escolha \"Música (nativo)\" para usar a biblioteca local integrada (memória interna ou pen drive) ou selecione outro player instalado. Mantenha o Acesso a Notificações ativado para captar Spotify, YouTube Music e Rádio FM.",
-            "Conectar adaptador OBD-II (ELM327)" to "Pareie seu adaptador Bluetooth ELM327 nas configurações do Android e abra Configurações → OBD-II (ou deslize para a esquerda na Home). Você também pode ativar o Modo Simulador para testar sem o carro.",
-            "Como remover pop-ups do Google Maps" to "Em Configurações → Veículo, ative 'Modo Direção — bloquear pop-ups' (oculta banners sem cortar o som) ou toque em 'Notificações do Maps >' para desligar os pop-ups direto no app do Maps.",
-            "Preparar foto PNG sem fundo do veículo" to "Use uma imagem PNG em ângulo 3/4 com fundo transparente ou sólido uniforme. O launcher remove automaticamente fundos sólidos chapados nas bordas ao importar.",
-            "Definir como Launcher Padrão" to "Abra Configurações do sistema → Apps padrão → App de início e selecione 'DriveOS Launcher' para que ele abra automaticamente ao ligar a multimídia."
-        )
-    }
-    var expandedGuideIndex by remember { mutableStateOf<Int?>(null) }
-
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = palette.surface,
-        border = BorderStroke(1.dp, palette.border),
+    OemCard(
+        onClick = onOpenQuickGuide,
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
-            Text(
-                text = "GUIA RÁPIDO",
-                color = palette.textTertiary,
-                fontFamily = theme.uiFont,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
-                letterSpacing = 1.sp,
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
-            guides.forEachIndexed { index, (title, body) ->
-                val expanded = expandedGuideIndex == index
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { expandedGuideIndex = if (expanded) null else index }
-                            .padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = title,
-                            color = palette.textPrimary,
-                            fontFamily = theme.uiFont,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 15.sp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                            contentDescription = null,
-                            tint = palette.textSecondary
-                        )
-                    }
-                    AnimatedVisibility(visible = expanded) {
-                        Text(
-                            text = body,
-                            color = palette.textSecondary,
-                            fontFamily = theme.uiFont,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(bottom = 12.dp)
-                        )
-                    }
-                    if (index < guides.lastIndex) {
-                        HorizontalDivider(thickness = 0.5.dp, color = palette.border.copy(alpha = 0.7f))
-                    }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = null,
+                    tint = theme.accent,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column {
+                    Text(
+                        text = "Guia rápido",
+                        color = palette.textPrimary,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = "Dicas de uso, rádio nativo, música USB, controles e OBD-II.",
+                        color = palette.textSecondary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 13.sp
+                    )
                 }
             }
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = palette.textTertiary
+            )
         }
     }
 
@@ -1722,17 +2068,20 @@ private fun InfoSection(
                 }
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = palette.surfaceElevated,
-                border = BorderStroke(1.dp, palette.border)
+            Button(
+                onClick = onOpenPixSupport,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = theme.accent,
+                    contentColor = theme.onAccent
+                ),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
             ) {
                 Text(
-                    text = "Pix / Link em breve",
-                    color = palette.textSecondary,
+                    text = "Contribuir",
                     fontFamily = theme.uiFont,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
                 )
             }
         }
@@ -1773,6 +2122,235 @@ private fun InfoSection(
                 fontFamily = theme.uiFont,
                 fontSize = 14.sp
             )
+        }
+    }
+}
+
+@Composable
+private fun QuickGuideSubScreen() {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+
+    val guides = remember {
+        listOf(
+            "Player nativo Música e apps externos" to "Em Configurações → Música, escolha \"Música (nativo)\" para usar a biblioteca local integrada (memória interna ou pen drive) ou selecione outro player instalado. Mantenha o Acesso a Notificações ativado para captar Spotify, YouTube Music e Rádio FM.",
+            "Controles de Volume e Mudo na Tela Inicial" to "Em Configurações → Painel, ative \"Controles\" para substituir os atalhos Casa / Trabalho / Abrir Mapa por botões grandes de Volume -, Mudo e Volume + diretamente no card principal.",
+            "Conectar adaptador OBD-II (ELM327)" to "Pareie seu adaptador Bluetooth ELM327 nas configurações do Android e abra Configurações → OBD-II (ou deslize para a esquerda na Home). A calibração do motor Flex fica agora dentro da aba OBD-II.",
+            "Como remover pop-ups do Google Maps" to "Em Configurações → Veículo, ative 'Modo Direção — bloquear pop-ups' (oculta banners sem cortar o som) ou toque em 'Notificações do Maps >' para desligar os pop-ups direto no app do Maps.",
+            "Preparar foto PNG sem fundo do veículo" to "Use uma imagem PNG em ângulo 3/4 com fundo transparente ou sólido uniforme. O launcher remove automaticamente fundos sólidos chapados nas bordas ao importar.",
+            "Definir como Launcher Padrão" to "Abra Configurações do sistema → Apps padrão → App de início e selecione 'DriveOS Launcher' para que ele abra automaticamente ao ligar a multimídia."
+        )
+    }
+    var expandedGuideIndex by remember { mutableStateOf<Int?>(0) }
+
+    OemCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
+    ) {
+        guides.forEachIndexed { index, (title, body) ->
+            val expanded = expandedGuideIndex == index
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { expandedGuideIndex = if (expanded) null else index }
+                        .padding(vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = title,
+                        color = palette.textPrimary,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = null,
+                        tint = palette.textSecondary
+                    )
+                }
+                AnimatedVisibility(visible = expanded) {
+                    Text(
+                        text = body,
+                        color = palette.textSecondary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 13.5.sp,
+                        modifier = Modifier.padding(bottom = 14.dp)
+                    )
+                }
+                if (index < guides.lastIndex) {
+                    HorizontalDivider(thickness = 0.5.dp, color = palette.border.copy(alpha = 0.7f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PixSupportSheet(
+    onCopyPixKey: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+
+    OemBottomSheetPanel(
+        title = "Apoie o DriveOS Launcher",
+        onDismiss = onDismiss,
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Fechar", color = theme.accent, fontFamily = theme.uiFont)
+                }
+            }
+        }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(22.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color.White,
+                border = BorderStroke(1.dp, palette.border),
+                modifier = Modifier.size(168.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.pix_qr_code),
+                    contentDescription = "QR Code Pix",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(10.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Escaneie o QR Code ou copie a chave Pix abaixo para contribuir:",
+                    color = palette.textSecondary,
+                    fontFamily = theme.uiFont,
+                    fontSize = 14.sp
+                )
+                Text(
+                    text = "Francisco Gustavo de Sousa • Nubank",
+                    color = palette.textPrimary,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = palette.surfaceElevated,
+                    border = BorderStroke(1.dp, palette.border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = PIX_KEY,
+                            color = palette.textPrimary,
+                            fontFamily = theme.uiFont,
+                            fontSize = 12.5.sp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        IconButton(
+                            onClick = onCopyPixKey,
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = "Copiar chave Pix",
+                                tint = theme.accent
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BugReportFallbackSheet(
+    onCopyEmail: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+
+    OemBottomSheetPanel(
+        title = "Reportar bug / Feedback",
+        onDismiss = onDismiss,
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Fechar", color = theme.accent, fontFamily = theme.uiFont)
+                }
+            }
+        }
+    ) {
+        Text(
+            text = "Não foi possível abrir um aplicativo de e-mail. Entre em contato pelo endereço abaixo:",
+            color = palette.textSecondary,
+            fontFamily = theme.uiFont,
+            fontSize = 14.sp
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = palette.surfaceElevated,
+            border = BorderStroke(1.dp, palette.border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = SUPPORT_EMAIL,
+                    color = palette.textPrimary,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onCopyEmail,
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentCopy,
+                        contentDescription = "Copiar e-mail",
+                        tint = theme.accent
+                    )
+                }
+            }
         }
     }
 }

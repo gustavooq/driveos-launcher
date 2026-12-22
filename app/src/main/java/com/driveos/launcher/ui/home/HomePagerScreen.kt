@@ -62,7 +62,11 @@ fun HomePagerScreen(
     pagerState: PagerState = rememberPagerState(
         initialPage = DASHBOARD_PAGE_INDEX,
         pageCount = { HOME_PAGE_COUNT }
-    )
+    ),
+    isMediaMuted: Boolean = false,
+    onVolumeDown: () -> Unit = {},
+    onToggleMute: () -> Unit = {},
+    onVolumeUp: () -> Unit = {}
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
@@ -102,7 +106,11 @@ fun HomePagerScreen(
                     onPrevious = onPrevious,
                     onNext = onNext,
                     onOpenMusicApp = onOpenMusicApp,
-                    onPlayIdleApp = onPlayIdleApp
+                    onPlayIdleApp = onPlayIdleApp,
+                    isMediaMuted = isMediaMuted,
+                    onVolumeDown = onVolumeDown,
+                    onToggleMute = onToggleMute,
+                    onVolumeUp = onVolumeUp
                 )
                 else -> FavoritesPage(
                     systemStatus = systemStatus,

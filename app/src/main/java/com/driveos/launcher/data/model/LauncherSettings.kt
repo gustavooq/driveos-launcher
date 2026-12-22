@@ -101,6 +101,7 @@ data class LauncherSettings(
     val themeColorMode: ThemeColorMode = ThemeColorMode.DARK,
     val homeDisplayMode: HomeDisplayMode = HomeDisplayMode.DEFAULT,
     val swapHomeSides: Boolean = false,
+    val useAudioControlsOnHome: Boolean = false,
     val primaryCardSlot: PrimaryCardSlot = PrimaryCardSlot.GPS_VEHICLE,
     val secondaryTopSlot: SecondaryTopSlot = SecondaryTopSlot.MEDIA,
     val secondaryBottomSlot: SecondaryBottomSlot = SecondaryBottomSlot.CLOCK,

@@ -24,6 +24,9 @@ import androidx.compose.material.icons.outlined.GpsOff
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Navigation
+import androidx.compose.material.icons.outlined.VolumeDown
+import androidx.compose.material.icons.outlined.VolumeOff
+import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -62,7 +65,12 @@ fun NavigationCard(
     onWorkClick: () -> Unit,
     onOpenMapClick: () -> Unit,
     modifier: Modifier = Modifier,
-    suppressSpeedometer: Boolean = false
+    suppressSpeedometer: Boolean = false,
+    useAudioControlsOnHome: Boolean = false,
+    isMediaMuted: Boolean = false,
+    onVolumeDown: () -> Unit = {},
+    onToggleMute: () -> Unit = {},
+    onVolumeUp: () -> Unit = {}
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
@@ -110,9 +118,14 @@ fun NavigationCard(
                         state = idle,
                         vehicleImagePath = vehicleImagePath,
                         hideDefaultVehicleImage = hideDefaultVehicleImage,
+                        useAudioControlsOnHome = useAudioControlsOnHome,
+                        isMediaMuted = isMediaMuted,
                         onHomeClick = onHomeClick,
                         onWorkClick = onWorkClick,
-                        onOpenMapClick = onOpenMapClick
+                        onOpenMapClick = onOpenMapClick,
+                        onVolumeDown = onVolumeDown,
+                        onToggleMute = onToggleMute,
+                        onVolumeUp = onVolumeUp
                     )
                 }
             }
@@ -290,9 +303,14 @@ private fun IdleNavigationContent(
     state: NavigationState.Idle,
     vehicleImagePath: String?,
     hideDefaultVehicleImage: Boolean,
+    useAudioControlsOnHome: Boolean,
+    isMediaMuted: Boolean,
     onHomeClick: () -> Unit,
     onWorkClick: () -> Unit,
-    onOpenMapClick: () -> Unit
+    onOpenMapClick: () -> Unit,
+    onVolumeDown: () -> Unit,
+    onToggleMute: () -> Unit,
+    onVolumeUp: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -322,24 +340,45 @@ private fun IdleNavigationContent(
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            NavShortcutPill(
-                label = "Casa",
-                icon = Icons.Outlined.Home,
-                onClick = onHomeClick,
-                modifier = Modifier.weight(1f)
-            )
-            NavShortcutPill(
-                label = "Trabalho",
-                icon = Icons.Outlined.WorkOutline,
-                onClick = onWorkClick,
-                modifier = Modifier.weight(1f)
-            )
-            NavShortcutPill(
-                label = "Abrir Mapa",
-                icon = Icons.Outlined.LocationOn,
-                onClick = onOpenMapClick,
-                modifier = Modifier.weight(1.15f)
-            )
+            if (useAudioControlsOnHome) {
+                NavShortcutPill(
+                    label = "Volume -",
+                    icon = Icons.Outlined.VolumeDown,
+                    onClick = onVolumeDown,
+                    modifier = Modifier.weight(1f)
+                )
+                NavShortcutPill(
+                    label = if (isMediaMuted) "Com som" else "Mudo",
+                    icon = if (isMediaMuted) Icons.Outlined.VolumeUp else Icons.Outlined.VolumeOff,
+                    onClick = onToggleMute,
+                    modifier = Modifier.weight(1f)
+                )
+                NavShortcutPill(
+                    label = "Volume +",
+                    icon = Icons.Outlined.VolumeUp,
+                    onClick = onVolumeUp,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                NavShortcutPill(
+                    label = "Casa",
+                    icon = Icons.Outlined.Home,
+                    onClick = onHomeClick,
+                    modifier = Modifier.weight(1f)
+                )
+                NavShortcutPill(
+                    label = "Trabalho",
+                    icon = Icons.Outlined.WorkOutline,
+                    onClick = onWorkClick,
+                    modifier = Modifier.weight(1f)
+                )
+                NavShortcutPill(
+                    label = "Abrir Mapa",
+                    icon = Icons.Outlined.LocationOn,
+                    onClick = onOpenMapClick,
+                    modifier = Modifier.weight(1.15f)
+                )
+            }
         }
     }
 }

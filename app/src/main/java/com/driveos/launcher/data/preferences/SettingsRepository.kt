@@ -40,6 +40,7 @@ class SettingsRepository(private val context: Context) {
         val THEME_COLOR_MODE = stringPreferencesKey("theme_color_mode")
         val HOME_DISPLAY_MODE = stringPreferencesKey("home_display_mode")
         val SWAP_HOME_SIDES = booleanPreferencesKey("swap_home_sides")
+        val USE_AUDIO_CONTROLS_ON_HOME = booleanPreferencesKey("use_audio_controls_on_home")
         val PRIMARY_CARD_SLOT = stringPreferencesKey("primary_card_slot")
         val SECONDARY_TOP_SLOT = stringPreferencesKey("secondary_top_slot")
         val SECONDARY_BOTTOM_SLOT = stringPreferencesKey("secondary_bottom_slot")
@@ -77,6 +78,7 @@ class SettingsRepository(private val context: Context) {
             themeColorMode = ThemeColorMode.fromId(prefs[Keys.THEME_COLOR_MODE]),
             homeDisplayMode = HomeDisplayMode.fromId(prefs[Keys.HOME_DISPLAY_MODE]),
             swapHomeSides = prefs[Keys.SWAP_HOME_SIDES] ?: false,
+            useAudioControlsOnHome = prefs[Keys.USE_AUDIO_CONTROLS_ON_HOME] ?: false,
             primaryCardSlot = PrimaryCardSlot.fromId(prefs[Keys.PRIMARY_CARD_SLOT]),
             secondaryTopSlot = SecondaryTopSlot.fromId(prefs[Keys.SECONDARY_TOP_SLOT]),
             secondaryBottomSlot = SecondaryBottomSlot.fromId(prefs[Keys.SECONDARY_BOTTOM_SLOT]),
@@ -230,6 +232,10 @@ class SettingsRepository(private val context: Context) {
             if (path == null) it.remove(Keys.CUSTOM_FALLBACK_COVER_PATH)
             else it[Keys.CUSTOM_FALLBACK_COVER_PATH] = path
         }
+    }
+
+    suspend fun setUseAudioControlsOnHome(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.USE_AUDIO_CONTROLS_ON_HOME] = enabled }
     }
 
     suspend fun setLastMediaPackage(packageName: String?) {

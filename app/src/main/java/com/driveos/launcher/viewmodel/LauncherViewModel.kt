@@ -473,6 +473,36 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsRepo.setUseOemIcons(enabled) }
     }
 
+    private val audioManager = context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+    private val _isMediaMuted = MutableStateFlow(audioManager.isStreamMute(android.media.AudioManager.STREAM_MUSIC))
+    val isMediaMuted: StateFlow<Boolean> = _isMediaMuted.asStateFlow()
+
+    fun adjustMediaVolume(direction: Int) {
+        runCatching {
+            audioManager.adjustStreamVolume(
+                android.media.AudioManager.STREAM_MUSIC,
+                direction,
+                android.media.AudioManager.FLAG_SHOW_UI
+            )
+            _isMediaMuted.value = audioManager.isStreamMute(android.media.AudioManager.STREAM_MUSIC)
+        }
+    }
+
+    fun toggleMediaMute() {
+        runCatching {
+            audioManager.adjustStreamVolume(
+                android.media.AudioManager.STREAM_MUSIC,
+                android.media.AudioManager.ADJUST_TOGGLE_MUTE,
+                android.media.AudioManager.FLAG_SHOW_UI
+            )
+            _isMediaMuted.value = audioManager.isStreamMute(android.media.AudioManager.STREAM_MUSIC)
+        }
+    }
+
+    fun setUseAudioControlsOnHome(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setUseAudioControlsOnHome(enabled) }
+    }
+
     fun setSecondaryTopSlot(slot: SecondaryTopSlot) {
         viewModelScope.launch { settingsRepo.setSecondaryTopSlot(slot) }
     }
@@ -726,7 +756,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         NotificationBridge.clearDiagnostics()
     }
 
-    fun sendBugReportEmail() {
+    fun copyToClipboard(label: String, text: String, toastMessage: String) {
+        runCatching {
+            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+            showToast(toastMessage)
+        }.onFailure {
+            showToast("Não foi possível copiar")
+        }
+    }
+
+    fun sendBugReportEmail(): Boolean {
         val body = buildString {
             appendLine("Olá! Gostaria de reportar um bug ou sugerir uma melhoria no DriveOS Launcher:")
             appendLine()
@@ -744,18 +784,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             putExtra(Intent.EXTRA_TEXT, body)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        if (runCatching { context.startActivity(mailtoIntent) }.isFailure) {
-            val fallback = Intent(Intent.ACTION_SEND).apply {
-                type = "message/rfc822"
-                putExtra(Intent.EXTRA_EMAIL, arrayOf("suporteprontobot@gmail.com"))
-                putExtra(Intent.EXTRA_SUBJECT, "Feedback / Bug — DriveOS Launcher v1.0.0")
-                putExtra(Intent.EXTRA_TEXT, body)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            if (runCatching { context.startActivity(fallback) }.isFailure) {
-                showToast("Nenhum app de e-mail encontrado. Envie para suporteprontobot@gmail.com")
-            }
+        if (runCatching { context.startActivity(mailtoIntent) }.isSuccess) {
+            return true
         }
+        val fallback = Intent(Intent.ACTION_SEND).apply {
+            type = "message/rfc822"
+            putExtra(Intent.EXTRA_EMAIL, arrayOf("suporteprontobot@gmail.com"))
+            putExtra(Intent.EXTRA_SUBJECT, "Feedback / Bug — DriveOS Launcher v1.0.0")
+            putExtra(Intent.EXTRA_TEXT, body)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching { context.startActivity(fallback) }.isSuccess
     }
 
     // Safe system intents

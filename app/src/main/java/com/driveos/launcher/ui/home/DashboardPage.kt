@@ -42,7 +42,11 @@ fun DashboardPage(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onOpenMusicApp: () -> Unit,
-    onPlayIdleApp: (String) -> Unit
+    onPlayIdleApp: (String) -> Unit,
+    isMediaMuted: Boolean = false,
+    onVolumeDown: () -> Unit = {},
+    onToggleMute: () -> Unit = {},
+    onVolumeUp: () -> Unit = {}
 ) {
     val vehicleProfile = homeThemeData.vehicleProfile
     val paddingModifier = Modifier
@@ -69,10 +73,15 @@ fun DashboardPage(
             state = navigationState,
             vehicleImagePath = vehicleProfile.vehicleImagePath,
             hideDefaultVehicleImage = vehicleProfile.hideDefaultVehicleImage,
+            useAudioControlsOnHome = settings.useAudioControlsOnHome,
+            isMediaMuted = isMediaMuted,
             onOpenActiveNav = onOpenActiveNav,
             onHomeClick = onHomeClick,
             onWorkClick = onWorkClick,
             onOpenMapClick = onOpenMapClick,
+            onVolumeDown = onVolumeDown,
+            onToggleMute = onToggleMute,
+            onVolumeUp = onVolumeUp,
             modifier = paddingModifier
         )
         HomeDisplayMode.CLOCK_ONLY -> FullscreenClockCard(
@@ -93,10 +102,15 @@ fun DashboardPage(
                         vehicleImagePath = vehicleProfile.vehicleImagePath,
                         hideDefaultVehicleImage = vehicleProfile.hideDefaultVehicleImage,
                         suppressSpeedometer = settings.secondaryTopSlot == SecondaryTopSlot.SPEEDOMETER,
+                        useAudioControlsOnHome = settings.useAudioControlsOnHome,
+                        isMediaMuted = isMediaMuted,
                         onOpenActiveNav = onOpenActiveNav,
                         onHomeClick = onHomeClick,
                         onWorkClick = onWorkClick,
                         onOpenMapClick = onOpenMapClick,
+                        onVolumeDown = onVolumeDown,
+                        onToggleMute = onToggleMute,
+                        onVolumeUp = onVolumeUp,
                         modifier = mod
                     )
                     PrimaryCardSlot.PLAYER -> MediaCard(

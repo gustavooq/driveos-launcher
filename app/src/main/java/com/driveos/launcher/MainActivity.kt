@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
             val isFetchingWorkLocation by viewModel.isFetchingWorkLocation.collectAsStateWithLifecycle()
             val homeSavedFeedback by viewModel.homeSavedFeedback.collectAsStateWithLifecycle()
             val workSavedFeedback by viewModel.workSavedFeedback.collectAsStateWithLifecycle()
+            val isMediaMuted by viewModel.isMediaMuted.collectAsStateWithLifecycle()
             val incomingDeepLink by pendingDeepLink.collectAsStateWithLifecycle()
 
             val systemDark = isSystemInDarkTheme()
@@ -413,6 +414,14 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onOpenSettings = {
                                             openSettings(SettingsTab.PANEL, ScreenRoute.Home)
+                                        },
+                                        isMediaMuted = isMediaMuted,
+                                        onVolumeDown = {
+                                            viewModel.adjustMediaVolume(android.media.AudioManager.ADJUST_LOWER)
+                                        },
+                                        onToggleMute = viewModel::toggleMediaMute,
+                                        onVolumeUp = {
+                                            viewModel.adjustMediaVolume(android.media.AudioManager.ADJUST_RAISE)
                                         }
                                     )
 
@@ -470,6 +479,7 @@ class MainActivity : ComponentActivity() {
                                         onImportFont = viewModel::importCustomFont,
                                         onReadingScaleChange = viewModel::setReadingScale,
                                         onSwapHomeSidesChange = viewModel::setSwapHomeSides,
+                                        onUseAudioControlsOnHomeChange = viewModel::setUseAudioControlsOnHome,
                                         onPrimaryCardSlotChange = viewModel::setPrimaryCardSlot,
                                         onSecondaryTopSlotChange = viewModel::setSecondaryTopSlot,
                                         onSecondaryBottomSlotChange = viewModel::setSecondaryBottomSlot,
@@ -507,6 +517,7 @@ class MainActivity : ComponentActivity() {
                                         onOpenOverlaySettings = viewModel::openOverlaySettings,
                                         onObdFeedback = viewModel::showToast,
                                         onSendBugReportEmail = viewModel::sendBugReportEmail,
+                                        onCopyText = viewModel::copyToClipboard,
                                         onClearDiagnostics = viewModel::clearDiagnosticLogs
                                     )
                                 }
