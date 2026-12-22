@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -172,18 +174,24 @@ fun PlayerScreen(
             .safeDrawingPadding()
     ) {
         val isLargeScreen = maxWidth >= 600.dp
-        val isLandscapeCar = maxWidth >= 600.dp && maxWidth > maxHeight
-        val topBtnSize = if (isLargeScreen) 52.dp else 46.dp
-        val topIconSize = if (isLargeScreen) 26.dp else 22.dp
+        val isLandscapeCar = maxWidth > maxHeight
+        val isCompactHeight = maxHeight < 480.dp
+        val isCompactWidth = maxWidth < 760.dp
+        val isCompact = isCompactHeight || isCompactWidth
+        val topBtnSize = if (isCompactHeight) 42.dp else if (isLargeScreen) 50.dp else 46.dp
+        val topIconSize = if (isCompactHeight) 20.dp else if (isLargeScreen) 24.dp else 22.dp
 
         Column(modifier = Modifier.fillMaxSize()) {
             // OEM Top Bar: Back to Library + Quick Painel | Context Pill | Queue + Settings Gear
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (isLargeScreen) 24.dp else 14.dp, vertical = 10.dp),
+                    .padding(
+                        horizontal = if (isCompact) 14.dp else 24.dp,
+                        vertical = if (isCompactHeight) 6.dp else 10.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp)
             ) {
                 Surface(
                     onClick = onBackToLibrary,
@@ -241,17 +249,19 @@ fun PlayerScreen(
                         border = oemControlBorder
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = if (isCompact) 12.dp else 18.dp, vertical = if (isCompactHeight) 4.dp else 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(
-                                text = "TOCANDO DE",
-                                fontFamily = theme.uiFont,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 10.sp,
-                                letterSpacing = 1.2.sp,
-                                color = onSub
-                            )
+                            if (!isCompactHeight) {
+                                Text(
+                                    text = "TOCANDO DE",
+                                    fontFamily = theme.uiFont,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 10.sp,
+                                    letterSpacing = 1.2.sp,
+                                    color = onSub
+                                )
+                            }
                             Text(
                                 text = state.contextLabel,
                                 fontFamily = theme.uiFont,
@@ -301,35 +311,46 @@ fun PlayerScreen(
             }
 
             if (isLandscapeCar) {
+                val secBtnSize = if (isCompact) 44.dp else 54.dp
+                val secIconSize = if (isCompact) 22.dp else 26.dp
+                val skipBtnSize = if (isCompact) 54.dp else 66.dp
+                val skipIconSize = if (isCompact) 30.dp else 36.dp
+                val playBtnSize = if (isCompact) 66.dp else 82.dp
+                val playIconSize = if (isCompact) 36.dp else 44.dp
+                val favBtnSize = if (isCompact) 48.dp else 56.dp
+                val favIconSize = if (isCompact) 24.dp else 28.dp
+
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = 32.dp, vertical = 12.dp),
+                        .padding(
+                            horizontal = if (isCompact) 16.dp else 28.dp,
+                            vertical = if (isCompactHeight) 4.dp else 10.dp
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(36.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (isCompact) 18.dp else 28.dp)
                 ) {
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
-                            .weight(0.42f)
+                            .weight(0.38f)
                             .fillMaxHeight(),
                         contentAlignment = Alignment.Center
                     ) {
+                        val artCap = if (isCompactHeight) 260.dp else 340.dp
+                        val artSize = minOf(maxWidth, maxHeight, artCap)
                         Surface(
-                            shape = RoundedCornerShape(28.dp),
+                            shape = RoundedCornerShape(if (isCompact) 20.dp else 28.dp),
                             border = BorderStroke(1.dp, onMain.copy(alpha = 0.14f)),
                             color = Color.Transparent,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = 380.dp)
-                                .aspectRatio(1f)
+                            modifier = Modifier.size(artSize)
                         ) {
                             ArtworkImage(
                                 contentUri = playback.contentUri,
                                 artworkUri = playback.artworkUri,
                                 contentDescription = title,
-                                shape = RoundedCornerShape(28.dp),
-                                iconSize = 88.dp,
+                                shape = RoundedCornerShape(if (isCompact) 20.dp else 28.dp),
+                                iconSize = if (isCompact) 56.dp else 80.dp,
                                 sizePx = 768,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -337,29 +358,35 @@ fun PlayerScreen(
                     }
 
                     Column(
-                        modifier = Modifier.weight(0.58f),
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                        modifier = Modifier
+                            .weight(0.62f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(
+                            if (isCompactHeight) 8.dp else 14.dp,
+                            Alignment.CenterVertically
+                        )
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = title,
                                     fontFamily = theme.displayFont,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = (28 * s).coerceAtMost(36f).sp,
+                                    fontSize = ((if (isCompactHeight) 21 else 26) * s).coerceAtMost(32f).sp,
                                     color = onMain,
-                                    maxLines = 2,
+                                    maxLines = if (isCompactHeight) 1 else 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = artist,
                                     fontFamily = theme.uiFont,
-                                    fontSize = (18 * s).coerceAtMost(22f).sp,
+                                    fontSize = ((if (isCompactHeight) 14 else 17) * s).coerceAtMost(20f).sp,
                                     color = onSub,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -369,17 +396,17 @@ fun PlayerScreen(
                             Surface(
                                 onClick = { playback.currentTrackId?.let(onToggleFavorite) },
                                 enabled = playback.currentTrackId != null,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 color = oemControlBg,
                                 border = oemControlBorder,
-                                modifier = Modifier.size(62.dp)
+                                modifier = Modifier.size(favBtnSize)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                         contentDescription = "Favoritar",
                                         tint = if (isFav) favColor else onSub,
-                                        modifier = Modifier.size(32.dp)
+                                        modifier = Modifier.size(favIconSize)
                                     )
                                 }
                             }
@@ -411,14 +438,14 @@ fun PlayerScreen(
                                     text = TimeFormatter.formatDuration(sliderValue.toLong()),
                                     fontFamily = theme.numericFont,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
+                                    fontSize = if (isCompactHeight) 14.sp else 16.sp,
                                     color = onSub
                                 )
                                 Text(
                                     text = TimeFormatter.formatDuration(durationMs),
                                     fontFamily = theme.numericFont,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
+                                    fontSize = if (isCompactHeight) 14.sp else 16.sp,
                                     color = onSub
                                 )
                             }
@@ -434,14 +461,14 @@ fun PlayerScreen(
                                 shape = CircleShape,
                                 color = if (playback.shuffleEnabled) activeToggleBg else oemControlBg,
                                 border = if (playback.shuffleEnabled) activeToggleBorder else oemControlBorder,
-                                modifier = Modifier.size(62.dp)
+                                modifier = Modifier.size(secBtnSize)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Rounded.Shuffle,
                                         contentDescription = "Aleatório",
                                         tint = if (playback.shuffleEnabled) activeToggleTint else onSub,
-                                        modifier = Modifier.size(30.dp)
+                                        modifier = Modifier.size(secIconSize)
                                     )
                                 }
                             }
@@ -451,14 +478,14 @@ fun PlayerScreen(
                                 shape = CircleShape,
                                 color = oemControlBg,
                                 border = oemControlBorder,
-                                modifier = Modifier.size(78.dp)
+                                modifier = Modifier.size(skipBtnSize)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Rounded.SkipPrevious,
                                         contentDescription = "Anterior",
                                         tint = onMain,
-                                        modifier = Modifier.size(44.dp)
+                                        modifier = Modifier.size(skipIconSize)
                                     )
                                 }
                             }
@@ -467,14 +494,14 @@ fun PlayerScreen(
                                 onClick = onTogglePlayPause,
                                 shape = CircleShape,
                                 color = playBg,
-                                modifier = Modifier.size(96.dp)
+                                modifier = Modifier.size(playBtnSize)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                         contentDescription = if (playback.isPlaying) "Pausar" else "Tocar",
                                         tint = playFg,
-                                        modifier = Modifier.size(52.dp)
+                                        modifier = Modifier.size(playIconSize)
                                     )
                                 }
                             }
@@ -484,14 +511,14 @@ fun PlayerScreen(
                                 shape = CircleShape,
                                 color = oemControlBg,
                                 border = oemControlBorder,
-                                modifier = Modifier.size(78.dp)
+                                modifier = Modifier.size(skipBtnSize)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Rounded.SkipNext,
                                         contentDescription = "Próxima",
                                         tint = onMain,
-                                        modifier = Modifier.size(44.dp)
+                                        modifier = Modifier.size(skipIconSize)
                                     )
                                 }
                             }
@@ -501,7 +528,7 @@ fun PlayerScreen(
                                 shape = CircleShape,
                                 color = if (playback.repeatMode != RepeatMode.OFF) activeToggleBg else oemControlBg,
                                 border = if (playback.repeatMode != RepeatMode.OFF) activeToggleBorder else oemControlBorder,
-                                modifier = Modifier.size(62.dp)
+                                modifier = Modifier.size(secBtnSize)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
@@ -512,7 +539,7 @@ fun PlayerScreen(
                                         },
                                         contentDescription = "Repetir",
                                         tint = if (playback.repeatMode != RepeatMode.OFF) activeToggleTint else onSub,
-                                        modifier = Modifier.size(30.dp)
+                                        modifier = Modifier.size(secIconSize)
                                     )
                                 }
                             }
@@ -520,59 +547,69 @@ fun PlayerScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            horizontalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 14.dp)
                         ) {
                             Surface(
                                 onClick = onBackToLibrary,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 color = oemControlBg,
                                 border = oemControlBorder,
-                                modifier = Modifier.heightIn(min = 52.dp)
+                                modifier = Modifier.heightIn(min = if (isCompactHeight) 40.dp else 48.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(
+                                        horizontal = if (isCompact) 12.dp else 16.dp,
+                                        vertical = if (isCompactHeight) 8.dp else 10.dp
+                                    ),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(
                                         Icons.Rounded.MusicNote,
                                         contentDescription = null,
                                         tint = onMain,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(if (isCompactHeight) 18.dp else 22.dp)
                                     )
                                     Text(
                                         text = "Escolher Música",
                                         fontFamily = theme.uiFont,
                                         fontWeight = FontWeight.Medium,
-                                        fontSize = (14 * s).coerceAtMost(18f).sp,
-                                        color = onMain
+                                        fontSize = ((if (isCompactHeight) 13 else 14) * s).coerceAtMost(18f).sp,
+                                        color = onMain,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                             Surface(
                                 onClick = onOpenSettings,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 color = oemControlBg,
                                 border = oemControlBorder,
-                                modifier = Modifier.heightIn(min = 52.dp)
+                                modifier = Modifier.heightIn(min = if (isCompactHeight) 40.dp else 48.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(
+                                        horizontal = if (isCompact) 12.dp else 16.dp,
+                                        vertical = if (isCompactHeight) 8.dp else 10.dp
+                                    ),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(
                                         Icons.Rounded.Settings,
                                         contentDescription = null,
                                         tint = onMain,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(if (isCompactHeight) 18.dp else 22.dp)
                                     )
                                     Text(
                                         text = "Configurações",
                                         fontFamily = theme.uiFont,
                                         fontWeight = FontWeight.Medium,
-                                        fontSize = (14 * s).coerceAtMost(18f).sp,
-                                        color = onMain
+                                        fontSize = ((if (isCompactHeight) 13 else 14) * s).coerceAtMost(18f).sp,
+                                        color = onMain,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }

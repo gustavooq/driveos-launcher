@@ -137,6 +137,8 @@ fun LibraryScreen(
     ) {
         val isLargeScreen = maxWidth >= 600.dp
         val isWideTablet = maxWidth >= 840.dp
+        val showSideRail = maxWidth >= 520.dp || maxWidth > maxHeight
+        val isCompactHeight = maxHeight < 480.dp
         val albumColumns = when {
             maxWidth >= 900.dp -> 4
             maxWidth >= 600.dp -> 3
@@ -194,6 +196,7 @@ fun LibraryScreen(
                         artworkUri = state.playback.artworkUri,
                         isPlaying = state.playback.isPlaying,
                         isLargeScreen = isLargeScreen,
+                        isCompactHeight = isCompactHeight,
                         progress = if (state.playback.durationMs > 0L) {
                             (state.playback.positionMs.toFloat() / state.playback.durationMs.toFloat()).coerceIn(0f, 1f)
                         } else {
@@ -207,10 +210,16 @@ fun LibraryScreen(
             }
         }
 
-        if (isLargeScreen) {
+        if (showSideRail) {
+            val railWidth = when {
+                isWideTablet -> 114.dp
+                maxWidth >= 680.dp -> 100.dp
+                else -> 84.dp
+            }
             Row(modifier = Modifier.fillMaxSize()) {
                 OemSideRail(
-                    railWidth = if (isWideTablet) 114.dp else 100.dp,
+                    railWidth = railWidth,
+                    isCompactHeight = isCompactHeight,
                     selectedTab = state.libraryTab,
                     isSearchActive = state.isSearchOpen || state.searchQuery.isNotBlank(),
                     onBackToLauncher = onBackToLauncher,
@@ -361,6 +370,7 @@ fun LibraryScreen(
 @Composable
 private fun OemSideRail(
     railWidth: Dp,
+    isCompactHeight: Boolean,
     selectedTab: LibraryTab,
     isSearchActive: Boolean,
     onBackToLauncher: () -> Unit,
@@ -376,21 +386,21 @@ private fun OemSideRail(
             .width(railWidth)
             .fillMaxHeight()
             .background(palette.surface)
-            .padding(vertical = 10.dp, horizontal = 8.dp),
+            .padding(vertical = if (isCompactHeight) 6.dp else 10.dp, horizontal = if (isCompactHeight) 6.dp else 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Prominent launcher return button pinned at top of OEM side rail
         Surface(
             onClick = onBackToLauncher,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(14.dp),
             color = palette.surfaceElevated,
             border = BorderStroke(1.dp, palette.border),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
+                .heightIn(min = if (isCompactHeight) 44.dp else 56.dp)
         ) {
             Column(
-                modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+                modifier = Modifier.padding(vertical = if (isCompactHeight) 5.dp else 7.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -398,13 +408,13 @@ private fun OemSideRail(
                     imageVector = Icons.Rounded.GridView,
                     contentDescription = "Painel",
                     tint = theme.accent,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(if (isCompactHeight) 20.dp else 24.dp)
                 )
                 Text(
                     text = "Painel",
                     fontFamily = theme.uiFont,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = (11 * theme.scaleFactor).coerceAtMost(14f).sp,
+                    fontSize = ((if (isCompactHeight) 10 else 11) * theme.scaleFactor).coerceAtMost(14f).sp,
                     color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -413,7 +423,7 @@ private fun OemSideRail(
         }
 
         HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = if (isCompactHeight) 5.dp else 7.dp),
             color = palette.border.copy(alpha = 0.65f)
         )
 
@@ -423,12 +433,13 @@ private fun OemSideRail(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 2.dp else 4.dp)
         ) {
             OemRailButton(
                 label = "Buscar",
                 icon = Icons.Rounded.Search,
                 selected = isSearchActive,
+                isCompactHeight = isCompactHeight,
                 onClick = onToggleSearch
             )
 
@@ -438,13 +449,14 @@ private fun OemSideRail(
                     label = tab.label,
                     icon = tabIcon(tab, selected),
                     selected = selected,
+                    isCompactHeight = isCompactHeight,
                     onClick = { onSelectTab(tab) }
                 )
             }
         }
 
         HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = if (isCompactHeight) 5.dp else 7.dp),
             color = palette.border.copy(alpha = 0.65f)
         )
 
@@ -452,6 +464,7 @@ private fun OemSideRail(
             label = "Config.",
             icon = Icons.Rounded.Settings,
             selected = false,
+            isCompactHeight = isCompactHeight,
             onClick = onOpenSettings
         )
     }
@@ -462,6 +475,7 @@ private fun OemRailButton(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    isCompactHeight: Boolean,
     onClick: () -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
@@ -478,12 +492,12 @@ private fun OemRailButton(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = bgColor,
         border = borderStroke,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 54.dp)
+            .heightIn(min = if (isCompactHeight) 44.dp else 54.dp)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (selected) {
@@ -491,7 +505,7 @@ private fun OemRailButton(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .width(3.5.dp)
-                        .height(28.dp)
+                        .height(if (isCompactHeight) 22.dp else 28.dp)
                         .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
                         .background(theme.accent)
                 )
@@ -499,7 +513,7 @@ private fun OemRailButton(
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                    .padding(vertical = if (isCompactHeight) 4.dp else 6.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -507,13 +521,13 @@ private fun OemRailButton(
                     imageVector = icon,
                     contentDescription = label,
                     tint = iconTint,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(if (isCompactHeight) 20.dp else 24.dp)
                 )
                 Text(
                     text = label,
                     fontFamily = theme.uiFont,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    fontSize = (11 * theme.scaleFactor).coerceAtMost(14f).sp,
+                    fontSize = ((if (isCompactHeight) 10 else 11) * theme.scaleFactor).coerceAtMost(14f).sp,
                     color = textColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1299,6 +1313,7 @@ private fun MiniPlayerBar(
     artworkUri: String?,
     isPlaying: Boolean,
     isLargeScreen: Boolean,
+    isCompactHeight: Boolean,
     progress: Float,
     onClick: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -1310,23 +1325,26 @@ private fun MiniPlayerBar(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = palette.surfaceElevated,
         border = BorderStroke(1.dp, palette.border),
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                horizontal = if (isLargeScreen) 20.dp else 12.dp,
-                vertical = if (isLargeScreen) 10.dp else 8.dp
+                horizontal = if (isLargeScreen && !isCompactHeight) 20.dp else 12.dp,
+                vertical = if (isCompactHeight) 6.dp else if (isLargeScreen) 10.dp else 8.dp
             )
     ) {
         Column {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (isLargeScreen) 16.dp else 12.dp, vertical = 10.dp),
+                    .padding(
+                        horizontal = if (isLargeScreen && !isCompactHeight) 16.dp else 12.dp,
+                        vertical = if (isCompactHeight) 7.dp else 10.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 ArtworkImage(
                     contentUri = contentUri,
