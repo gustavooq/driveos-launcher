@@ -3,6 +3,7 @@ package com.driveos.launcher
 import com.driveos.launcher.data.model.LauncherSettings
 import com.driveos.launcher.service.navigation.GoogleMapsParser
 import com.driveos.launcher.service.navigation.WazeParser
+import com.driveos.launcher.service.navigation.firstNonBlank
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -75,5 +76,41 @@ class NavigationParsersTest {
         assertNull(result.distanceToTurn)
         assertEquals("Navegando no Waze", result.streetName)
         assertTrue(result.isFallbackOnly)
+    }
+
+    @Test
+    fun googleMaps_parseRawFromLines_extractsDistanceStreetAndEta() {
+        val result = GoogleMapsParser.parseRawFromLines(
+            lines = listOf("250 m", "Av. Paulista", "12 min • 4,2 km"),
+            subText = null
+        )
+        assertNotNull(result)
+        assertEquals("250 m", result?.distanceToTurn)
+        assertEquals("Av. Paulista", result?.streetName)
+        assertEquals("12 min • 4,2 km", result?.remainingInfo)
+        assertFalse(result!!.isFallbackOnly)
+    }
+
+    @Test
+    fun firstNonBlank_skipsNullAndWhitespaceOnlyValues() {
+        assertEquals(
+            "Av. Brasil",
+            firstNonBlank(null, "", "   ", "Av. Brasil", "Ignorado")
+        )
+        assertNull(firstNonBlank(null, "", "  \t "))
+    }
+
+    @Test
+    fun googleMaps_blankExtraText_fallsBackToBigTextOrLine() {
+        val text = firstNonBlank("   ", "Em 500 m vire à esquerda")
+        val result = GoogleMapsParser.parseRaw(
+            title = "Rua da Consolação",
+            text = text,
+            subText = "7 min"
+        )
+        assertNotNull(result)
+        assertEquals("500 m", result?.distanceToTurn)
+        assertEquals("Rua da Consolação", result?.streetName)
+        assertEquals("7 min", result?.remainingInfo)
     }
 }

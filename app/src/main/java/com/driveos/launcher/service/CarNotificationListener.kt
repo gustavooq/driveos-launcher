@@ -18,6 +18,7 @@ import com.driveos.launcher.service.navigation.extractLargeIconBitmap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -108,17 +109,46 @@ class CarNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        activeInstance = WeakReference(this)
         NotificationBridge.setConnected(true)
+        refreshActiveNotifications()
+    }
+
+    override fun onListenerDisconnected() {
+        if (activeInstance?.get() === this) {
+            activeInstance = null
+        }
+        NotificationBridge.setConnected(false)
+        NotificationBridge.updateNavigation(null)
+        NotificationBridge.updateNotificationMedia(null)
+        super.onListenerDisconnected()
+    }
+
+    private fun refreshActiveNotifications() {
         runCatching {
             activeNotifications?.forEach { processNotification(it) }
         }
     }
 
-    override fun onListenerDisconnected() {
-        NotificationBridge.setConnected(false)
-        NotificationBridge.updateNavigation(null)
-        NotificationBridge.updateNotificationMedia(null)
-        super.onListenerDisconnected()
+    companion object {
+        @Volatile
+        private var activeInstance: WeakReference<CarNotificationListener>? = null
+
+        fun requestRebindIfNeeded(context: Context) {
+            if (NotificationBridge.hasNotificationAccess(context) && !NotificationBridge.isConnected.value) {
+                runCatching {
+                    NotificationListenerService.requestRebind(
+                        ComponentName(context, CarNotificationListener::class.java)
+                    )
+                }
+            }
+        }
+
+        fun refreshActiveIfConnected() {
+            if (NotificationBridge.activeNavigation.value == null) {
+                activeInstance?.get()?.refreshActiveNotifications()
+            }
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {

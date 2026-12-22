@@ -381,7 +381,6 @@ fun SettingsScreen(
                     )
                     OemThemeConfigSection(
                         settings = settings,
-                        onThemeColorModeChange = onThemeColorModeChange,
                         onHomeDisplayModeChange = onHomeDisplayModeChange
                     )
                 } else {
@@ -427,6 +426,7 @@ fun SettingsScreen(
 
                         SettingsTab.APPEARANCE -> AppearanceSection(
                             settings = settings,
+                            onThemeColorModeChange = onThemeColorModeChange,
                             onUseAlbumAccentChange = onUseAlbumAccentChange,
                             onFixedAccentChange = onFixedAccentChange,
                             onUseOemIconsChange = onUseOemIconsChange,
@@ -1119,6 +1119,7 @@ private fun MusicTabSection(
 @Composable
 private fun AppearanceSection(
     settings: LauncherSettings,
+    onThemeColorModeChange: (ThemeColorMode) -> Unit,
     onUseAlbumAccentChange: (Boolean) -> Unit,
     onFixedAccentChange: (Long) -> Unit,
     onUseOemIconsChange: (Boolean) -> Unit,
@@ -1129,6 +1130,15 @@ private fun AppearanceSection(
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
     val switchColors = driveOsSwitchColors()
+
+    OemSettingRow(title = "Modo de cor") {
+        OemSegmentedControl(
+            options = ThemeColorMode.entries,
+            selected = settings.themeColorMode,
+            labelProvider = { it.label },
+            onSelect = onThemeColorModeChange
+        )
+    }
 
     OemSettingRow(title = "Cor dinâmica pela capa do álbum") {
         Switch(
@@ -1789,7 +1799,7 @@ private fun ThemesSection(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "${settings.themeColorMode.label} • ${settings.homeDisplayMode.label}",
+                    text = settings.homeDisplayMode.label,
                     color = theme.accent,
                     fontFamily = theme.uiFont,
                     fontWeight = FontWeight.Medium,
@@ -1875,22 +1885,11 @@ private fun ThemesSection(
 @Composable
 private fun OemThemeConfigSection(
     settings: LauncherSettings,
-    onThemeColorModeChange: (ThemeColorMode) -> Unit,
     onHomeDisplayModeChange: (HomeDisplayMode) -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
 
-    OemSettingRow(title = "Modo de cor") {
-        OemSegmentedControl(
-            options = ThemeColorMode.entries,
-            selected = settings.themeColorMode,
-            labelProvider = { it.label },
-            onSelect = onThemeColorModeChange
-        )
-    }
-
-    Spacer(modifier = Modifier.height(18.dp))
     Text(
         text = "TELA INICIAL",
         color = palette.textTertiary,

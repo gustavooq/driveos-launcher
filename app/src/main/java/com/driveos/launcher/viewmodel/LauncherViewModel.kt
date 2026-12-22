@@ -37,6 +37,7 @@ import com.driveos.launcher.data.model.SecondaryBottomSlot
 import com.driveos.launcher.data.model.SecondaryTopSlot
 import com.driveos.launcher.data.preferences.SettingsRepository
 import com.driveos.launcher.data.storage.InternalFileStorage
+import com.driveos.launcher.service.CarNotificationListener
 import com.driveos.launcher.service.NotificationBridge
 import com.driveos.launcher.service.location.CompositeTelemetrySource
 import com.driveos.launcher.service.location.SpeedometerTracker
@@ -222,6 +223,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun onResume() {
         refreshPermissions()
+        CarNotificationListener.requestRebindIfNeeded(context)
+        CarNotificationListener.refreshActiveIfConnected()
         compositeTelemetry.start()
         systemMonitor.start()
         unifiedMedia.start()

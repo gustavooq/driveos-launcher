@@ -19,14 +19,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeDown
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.GpsOff
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Navigation
-import androidx.compose.material.icons.outlined.VolumeDown
-import androidx.compose.material.icons.outlined.VolumeOff
-import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.WorkOutline
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -343,19 +343,19 @@ private fun IdleNavigationContent(
             if (useAudioControlsOnHome) {
                 NavShortcutPill(
                     label = "Volume -",
-                    icon = Icons.Outlined.VolumeDown,
+                    icon = Icons.AutoMirrored.Outlined.VolumeDown,
                     onClick = onVolumeDown,
                     modifier = Modifier.weight(1f)
                 )
                 NavShortcutPill(
                     label = if (isMediaMuted) "Com som" else "Mudo",
-                    icon = if (isMediaMuted) Icons.Outlined.VolumeUp else Icons.Outlined.VolumeOff,
+                    icon = if (isMediaMuted) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
                     onClick = onToggleMute,
                     modifier = Modifier.weight(1f)
                 )
                 NavShortcutPill(
                     label = "Volume +",
-                    icon = Icons.Outlined.VolumeUp,
+                    icon = Icons.AutoMirrored.Outlined.VolumeUp,
                     onClick = onVolumeUp,
                     modifier = Modifier.weight(1f)
                 )

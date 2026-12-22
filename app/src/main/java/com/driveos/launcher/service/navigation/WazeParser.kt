@@ -17,14 +17,54 @@ class WazeParser : NavigationNotificationParser {
     }
 
     override fun parse(context: Context, sbn: StatusBarNotification): NavigationState.Active? {
-        val extras = sbn.notification.extras ?: return null
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-            ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
-        val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
-        val icon = extractLargeIconBitmap(context, sbn.notification.getLargeIcon())
+        val notification = sbn.notification ?: return null
+        val extras = notification.extras
+        val textLines = extractTextLines(extras?.getCharSequenceArray(Notification.EXTRA_TEXT_LINES))
+        val title = firstNonBlank(
+            extras?.getCharSequence(Notification.EXTRA_TITLE),
+            extras?.getCharSequence(Notification.EXTRA_TITLE_BIG)
+        )
+        val text = firstNonBlank(
+            extras?.getCharSequence(Notification.EXTRA_TEXT),
+            extras?.getCharSequence(Notification.EXTRA_BIG_TEXT),
+            textLines,
+            notification.tickerText
+        )
+        val subText = firstNonBlank(extras?.getCharSequence(Notification.EXTRA_SUB_TEXT))
+        val icon = extractLargeIconBitmap(context, notification.getLargeIcon())
 
-        return parseRaw(title, text, subText).copy(maneuverIcon = icon)
+        val direct = parseRaw(title, text, subText)
+        if (!direct.isFallbackOnly) {
+            return direct.copy(maneuverIcon = icon)
+        }
+
+        val (remoteLines, remoteIcon) = extractRemoteViewsContent(context, notification)
+        val resolvedIcon = icon ?: remoteIcon
+        val cleanedRemote = remoteLines
+            .map { it.trim() }
+            .filter { line ->
+                line.isNotEmpty() &&
+                    !line.equals("Waze", ignoreCase = true) &&
+                    GENERIC_PHRASES.none { line.lowercase().contains(it) }
+            }
+            .distinct()
+
+        if (cleanedRemote.isNotEmpty()) {
+            val remainingLine = cleanedRemote.firstOrNull { ETA_REGEX.containsMatchIn(it) }
+            val nonRemaining = cleanedRemote.filterNot { it == remainingLine }
+            val distanceLine = nonRemaining.firstOrNull { DISTANCE_REGEX.containsMatchIn(it) }
+            val streetLine = nonRemaining.firstOrNull { it != distanceLine }
+            val upgraded = parseRaw(
+                title = distanceLine ?: streetLine,
+                text = if (distanceLine != null) streetLine else nonRemaining.drop(1).firstOrNull(),
+                subText = subText ?: remainingLine
+            )
+            if (!upgraded.isFallbackOnly) {
+                return upgraded.copy(maneuverIcon = resolvedIcon)
+            }
+        }
+
+        return direct.copy(maneuverIcon = resolvedIcon)
     }
 
     companion object {
