@@ -29,12 +29,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Settings
@@ -92,7 +95,9 @@ fun PlayerScreen(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
-    onJumpToQueueIndex: (Int) -> Unit
+    onJumpToQueueIndex: (Int) -> Unit,
+    onPreviousFolder: () -> Unit = {},
+    onNextFolder: () -> Unit = {}
 ) {
     val view = LocalView.current
     DisposableEffect(view, state.settings.keepScreenOnInPlayer) {
@@ -547,14 +552,17 @@ fun PlayerScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 14.dp)
+                            horizontalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
                                 onClick = onBackToLibrary,
                                 shape = RoundedCornerShape(14.dp),
                                 color = oemControlBg,
                                 border = oemControlBorder,
-                                modifier = Modifier.heightIn(min = if (isCompactHeight) 40.dp else 48.dp)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = if (isCompactHeight) 42.dp else 48.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(
@@ -562,7 +570,7 @@ fun PlayerScreen(
                                         vertical = if (isCompactHeight) 8.dp else 10.dp
                                     ),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
                                 ) {
                                     Icon(
                                         Icons.Rounded.MusicNote,
@@ -582,34 +590,62 @@ fun PlayerScreen(
                                 }
                             }
                             Surface(
-                                onClick = onOpenSettings,
+                                onClick = onPreviousFolder,
+                                enabled = state.visibleFolders.isNotEmpty(),
                                 shape = RoundedCornerShape(14.dp),
                                 color = oemControlBg,
                                 border = oemControlBorder,
-                                modifier = Modifier.heightIn(min = if (isCompactHeight) 40.dp else 48.dp)
+                                modifier = Modifier.heightIn(min = if (isCompactHeight) 42.dp else 48.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(
-                                        horizontal = if (isCompact) 12.dp else 16.dp,
+                                        horizontal = if (isCompact) 12.dp else 14.dp,
                                         vertical = if (isCompactHeight) 8.dp else 10.dp
                                     ),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Icon(
-                                        Icons.Rounded.Settings,
+                                        Icons.Rounded.Folder,
+                                        contentDescription = "Pasta anterior",
+                                        tint = onMain,
+                                        modifier = Modifier.size(if (isCompactHeight) 20.dp else 22.dp)
+                                    )
+                                    Icon(
+                                        Icons.Rounded.Remove,
                                         contentDescription = null,
                                         tint = onMain,
-                                        modifier = Modifier.size(if (isCompactHeight) 18.dp else 22.dp)
+                                        modifier = Modifier.size(if (isCompactHeight) 16.dp else 18.dp)
                                     )
-                                    Text(
-                                        text = "Configurações",
-                                        fontFamily = theme.uiFont,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = ((if (isCompactHeight) 13 else 14) * s).coerceAtMost(18f).sp,
-                                        color = onMain,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                }
+                            }
+                            Surface(
+                                onClick = onNextFolder,
+                                enabled = state.visibleFolders.isNotEmpty(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = oemControlBg,
+                                border = oemControlBorder,
+                                modifier = Modifier.heightIn(min = if (isCompactHeight) 42.dp else 48.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(
+                                        horizontal = if (isCompact) 12.dp else 14.dp,
+                                        vertical = if (isCompactHeight) 8.dp else 10.dp
+                                    ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Folder,
+                                        contentDescription = "Próxima pasta",
+                                        tint = onMain,
+                                        modifier = Modifier.size(if (isCompactHeight) 20.dp else 22.dp)
+                                    )
+                                    Icon(
+                                        Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        tint = onMain,
+                                        modifier = Modifier.size(if (isCompactHeight) 16.dp else 18.dp)
                                     )
                                 }
                             }

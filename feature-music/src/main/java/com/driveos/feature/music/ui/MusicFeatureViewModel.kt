@@ -367,6 +367,28 @@ class MusicFeatureViewModel(application: Application) : AndroidViewModel(applica
         coordinator.skipPrevious()
     }
 
+    fun skipToNextFolder() {
+        val current = _uiState.value
+        val next = MusicSessionUiResolver.resolveAdjacentFolder(
+            currentTrackId = current.playback.currentTrackId,
+            visibleTracks = current.visibleTracks,
+            visibleFolders = current.visibleFolders,
+            step = 1
+        ) ?: return
+        playFromContext(next.second, 0, "Pasta: ${next.first.name}")
+    }
+
+    fun skipToPreviousFolder() {
+        val current = _uiState.value
+        val prev = MusicSessionUiResolver.resolveAdjacentFolder(
+            currentTrackId = current.playback.currentTrackId,
+            visibleTracks = current.visibleTracks,
+            visibleFolders = current.visibleFolders,
+            step = -1
+        ) ?: return
+        playFromContext(prev.second, 0, "Pasta: ${prev.first.name}")
+    }
+
     fun seekTo(positionMs: Long) {
         coordinator.playbackController.seekTo(positionMs)
     }
@@ -506,6 +528,27 @@ internal object MusicSessionUiResolver {
             queueTrackIds = fallbackQueue,
             currentQueueIndex = fallbackQueue.indexOf(trackId)
         )
+    }
+
+    fun resolveAdjacentFolder(
+        currentTrackId: Long?,
+        visibleTracks: List<Track>,
+        visibleFolders: List<MusicFolder>,
+        step: Int
+    ): Pair<MusicFolder, List<Track>>? {
+        if (visibleFolders.isEmpty()) return null
+        val currentFolderPath = visibleTracks.firstOrNull { it.id == currentTrackId }?.folderPath
+        val currentIdx = visibleFolders.indexOfFirst { it.path == currentFolderPath }
+        val targetIdx = if (currentIdx >= 0) {
+            Math.floorMod(currentIdx + step, visibleFolders.size)
+        } else if (step >= 0) {
+            0
+        } else {
+            visibleFolders.lastIndex
+        }
+        val targetFolder = visibleFolders[targetIdx]
+        val folderTracks = visibleTracks.filter { it.folderPath == targetFolder.path }
+        return if (folderTracks.isEmpty()) null else targetFolder to folderTracks
     }
 
     fun resolveAccentColor(

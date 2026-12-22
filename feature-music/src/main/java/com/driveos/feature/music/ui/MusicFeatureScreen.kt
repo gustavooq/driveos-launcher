@@ -152,6 +152,8 @@ fun MusicFeatureScreen(
                 onTogglePlayPause = viewModel::togglePlayPause,
                 onSkipNext = viewModel::skipNext,
                 onSkipPrevious = viewModel::skipPrevious,
+                onPreviousFolder = viewModel::skipToPreviousFolder,
+                onNextFolder = viewModel::skipToNextFolder,
                 onSeekTo = viewModel::seekTo,
                 onToggleShuffle = viewModel::toggleShuffle,
                 onCycleRepeat = viewModel::cycleRepeatMode,
