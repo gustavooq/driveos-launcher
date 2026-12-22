@@ -1,5 +1,6 @@
 package com.driveos.launcher.ui.settings
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -50,18 +51,22 @@ import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Navigation
+import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -125,6 +130,8 @@ import com.driveos.launcher.data.model.ClockSize
 import com.driveos.launcher.data.model.HomeDisplayMode
 import com.driveos.launcher.data.model.LauncherSettings
 import com.driveos.launcher.data.model.NotificationDiagnosticEntry
+import com.driveos.launcher.data.updates.AppReleaseInfo
+import com.driveos.launcher.data.updates.AppUpdateChecker
 import com.driveos.launcher.data.model.PrimaryCardSlot
 import com.driveos.launcher.data.model.SecondaryBottomSlot
 import com.driveos.launcher.data.model.SecondaryTopSlot
@@ -215,6 +222,13 @@ fun SettingsScreen(
     var editingOemTheme by remember { mutableStateOf(false) }
     var panelSubScreen by remember { mutableStateOf(PanelSubScreen.NONE) }
     var showQuickGuide by remember { mutableStateOf(false) }
+    var showUpdatesSubScreen by remember { mutableStateOf(false) }
+    var showChangelogSheet by remember { mutableStateOf(false) }
+    var isCheckingUpdates by remember { mutableStateOf(false) }
+    var updateCheckMessage by remember { mutableStateOf<String?>(null) }
+    var availableRelease by remember { mutableStateOf<AppReleaseInfo?>(null) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0f) }
     var showMusicPickerSheet by remember { mutableStateOf(false) }
     var showDiagnosticsSheet by remember { mutableStateOf(false) }
     var showBugFallbackSheet by remember { mutableStateOf(false) }
@@ -223,11 +237,13 @@ fun SettingsScreen(
     BackHandler {
         when {
             showBugFallbackSheet -> showBugFallbackSheet = false
+            showChangelogSheet -> showChangelogSheet = false
             showPixSupportSheet -> showPixSupportSheet = false
             showMusicPickerSheet -> showMusicPickerSheet = false
             showDiagnosticsSheet -> showDiagnosticsSheet = false
             panelSubScreen != PanelSubScreen.NONE -> panelSubScreen = PanelSubScreen.NONE
             showQuickGuide -> showQuickGuide = false
+            showUpdatesSubScreen -> showUpdatesSubScreen = false
             editingOemTheme -> editingOemTheme = false
             else -> onBack()
         }
@@ -255,6 +271,8 @@ fun SettingsScreen(
         editingOemTheme = false
         panelSubScreen = PanelSubScreen.NONE
         showQuickGuide = false
+        showUpdatesSubScreen = false
+        showChangelogSheet = false
     }
 
     val fontPicker = rememberLauncherForActivityResult(
@@ -367,6 +385,8 @@ fun SettingsScreen(
                                 editingOemTheme = false
                                 panelSubScreen = PanelSubScreen.NONE
                                 showQuickGuide = false
+                                showUpdatesSubScreen = false
+                                showChangelogSheet = false
                             }
                         )
                     }
@@ -413,6 +433,86 @@ fun SettingsScreen(
                         onBack = { showQuickGuide = false }
                     )
                     QuickGuideSubScreen()
+                } else if (selectedTab == SettingsTab.INFO && showUpdatesSubScreen) {
+                    val installedVersionName = remember(context) {
+                        runCatching {
+                            @Suppress("DEPRECATION")
+                            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.0.0"
+                    }
+                    SubScreenHeader(
+                        title = "Atualizações",
+                        onBack = { showUpdatesSubScreen = false }
+                    )
+                    UpdatesSubScreen(
+                        installedVersionName = installedVersionName,
+                        isChecking = isCheckingUpdates,
+                        statusMessage = updateCheckMessage,
+                        availableRelease = availableRelease,
+                        isDownloading = isDownloadingUpdate,
+                        downloadProgress = downloadProgress,
+                        onCheckUpdates = {
+                            if (!isCheckingUpdates && !isDownloadingUpdate) {
+                                scope.launch {
+                                    isCheckingUpdates = true
+                                    updateCheckMessage = null
+                                    val result = AppUpdateChecker.checkLatestRelease(installedVersionName)
+                                    isCheckingUpdates = false
+                                    result.onSuccess { release ->
+                                        availableRelease = release
+                                        updateCheckMessage = if (release.isUpdateAvailable) {
+                                            "Atualização disponível: ${release.tagName}"
+                                        } else {
+                                            "Você já está na versão mais recente (v$installedVersionName)."
+                                        }
+                                    }.onFailure { err ->
+                                        availableRelease = null
+                                        updateCheckMessage = err.message
+                                            ?: "Não foi possível buscar atualizações agora."
+                                    }
+                                }
+                            }
+                        },
+                        onDownloadUpdate = { release ->
+                            val apkUrl = release.apkDownloadUrl
+                            if (apkUrl.isNullOrBlank()) {
+                                val htmlUrl = release.htmlUrl
+                                if (!htmlUrl.isNullOrBlank()) {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(htmlUrl)).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                        )
+                                    }
+                                } else {
+                                    onObdFeedback("Nenhum APK anexado nessa versão.")
+                                }
+                            } else if (!isDownloadingUpdate) {
+                                scope.launch {
+                                    isDownloadingUpdate = true
+                                    downloadProgress = 0f
+                                    updateCheckMessage = "Baixando ${release.tagName}..."
+                                    val dl = AppUpdateChecker.downloadApk(
+                                        context = context,
+                                        urlString = apkUrl,
+                                        versionName = release.versionName,
+                                        onProgress = { progress -> downloadProgress = progress }
+                                    )
+                                    isDownloadingUpdate = false
+                                    dl.onSuccess { apkFile ->
+                                        updateCheckMessage = "Download concluído. Abrindo instalador..."
+                                        if (!AppUpdateChecker.installApk(context, apkFile)) {
+                                            updateCheckMessage = "Permita 'Instalar apps desconhecidos' para concluir."
+                                        }
+                                    }.onFailure { err ->
+                                        updateCheckMessage = err.message ?: "Falha ao baixar atualização."
+                                    }
+                                }
+                            }
+                        },
+                        onOpenChangelog = { showChangelogSheet = true }
+                    )
                 } else if (selectedTab == SettingsTab.THEMES && editingOemTheme) {
                     SubScreenHeader(
                         title = "Tema OEM Clean",
@@ -519,12 +619,11 @@ fun SettingsScreen(
 
                         SettingsTab.INFO -> InfoSection(
                             onOpenQuickGuide = { showQuickGuide = true },
+                            onOpenUpdates = { showUpdatesSubScreen = true },
                             onOpenPermissionsTab = { selectedTab = SettingsTab.PERMISSIONS },
                             onOpenPixSupport = { showPixSupportSheet = true },
                             onSendBugReportEmail = {
-                                if (!onSendBugReportEmail()) {
-                                    showBugFallbackSheet = true
-                                }
+                                showBugFallbackSheet = true
                             },
                             onOpenHiddenDiagnostics = { showDiagnosticsSheet = true }
                         )
@@ -572,6 +671,13 @@ fun SettingsScreen(
                     onCopyText("Chave Pix", PIX_KEY, "Chave Pix copiada ✓")
                 },
                 onDismiss = { showPixSupportSheet = false }
+            )
+        }
+
+        if (showChangelogSheet) {
+            ChangelogSheet(
+                remoteRelease = availableRelease,
+                onDismiss = { showChangelogSheet = false }
             )
         }
 
@@ -1983,6 +2089,7 @@ private fun OemThemeConfigSection(
 @Composable
 private fun InfoSection(
     onOpenQuickGuide: () -> Unit,
+    onOpenUpdates: () -> Unit,
     onOpenPermissionsTab: () -> Unit,
     onOpenPixSupport: () -> Unit,
     onSendBugReportEmail: () -> Unit,
@@ -2022,6 +2129,53 @@ private fun InfoSection(
                     )
                     Text(
                         text = "Dicas de uso, rádio nativo, música USB, controles e OBD-II.",
+                        color = palette.textSecondary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = palette.textTertiary
+            )
+        }
+    }
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    OemCard(
+        onClick = onOpenUpdates,
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.SystemUpdateAlt,
+                    contentDescription = null,
+                    tint = theme.accent,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column {
+                    Text(
+                        text = "Atualizações",
+                        color = palette.textPrimary,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = "Buscar atualizações, ver novidades e versão do app.",
                         color = palette.textSecondary,
                         fontFamily = theme.uiFont,
                         fontSize = 13.sp
@@ -2349,6 +2503,300 @@ private fun PixSupportSheet(
 }
 
 @Composable
+private fun UpdatesSubScreen(
+    installedVersionName: String,
+    isChecking: Boolean,
+    statusMessage: String?,
+    availableRelease: AppReleaseInfo?,
+    isDownloading: Boolean,
+    downloadProgress: Float,
+    onCheckUpdates: () -> Unit,
+    onDownloadUpdate: (AppReleaseInfo) -> Unit,
+    onOpenChangelog: () -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // 1. Buscar atualizações (+ botão Baixar atualização quando houver versão nova)
+        OemCard(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.SystemUpdateAlt,
+                        contentDescription = null,
+                        tint = theme.accent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column {
+                        Text(
+                            text = "Buscar atualizações",
+                            color = palette.textPrimary,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = "Versão instalada: v$installedVersionName",
+                            color = palette.textSecondary,
+                            fontFamily = theme.uiFont,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Button(
+                    onClick = onCheckUpdates,
+                    enabled = !isChecking && !isDownloading,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = theme.accent,
+                        contentColor = theme.onAccent
+                    ),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+                ) {
+                    if (isChecking) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = theme.onAccent
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = "Buscar atualizações",
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+
+            if (!statusMessage.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = statusMessage,
+                    color = if (availableRelease?.isUpdateAvailable == true) theme.accent else palette.textSecondary,
+                    fontFamily = theme.uiFont,
+                    fontWeight = if (availableRelease?.isUpdateAvailable == true) FontWeight.SemiBold else FontWeight.Normal,
+                    fontSize = 13.sp
+                )
+            }
+
+            if (isDownloading) {
+                Spacer(modifier = Modifier.height(10.dp))
+                LinearProgressIndicator(
+                    progress = { downloadProgress.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(99.dp)),
+                    color = theme.accent,
+                    trackColor = palette.border
+                )
+            }
+
+            if (availableRelease?.isUpdateAvailable == true) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = { onDownloadUpdate(availableRelease) },
+                    enabled = !isDownloading,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = theme.accent,
+                        contentColor = theme.onAccent
+                    ),
+                    contentPadding = PaddingValues(vertical = 12.dp)
+                ) {
+                    Text(
+                        text = if (isDownloading) {
+                            "Baixando ${(downloadProgress * 100).toInt()}%..."
+                        } else {
+                            "Baixar atualização (${availableRelease.tagName})"
+                        },
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+        }
+
+        // 2. Novidades
+        OemCard(
+            onClick = onOpenChangelog,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.NewReleases,
+                        contentDescription = null,
+                        tint = theme.accent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column {
+                        Text(
+                            text = "Novidades",
+                            color = palette.textPrimary,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = "Veja as implementações e melhorias das atualizações.",
+                            color = palette.textSecondary,
+                            fontFamily = theme.uiFont,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = palette.textTertiary
+                )
+            }
+        }
+
+        // 3. Versão (reservado para uso futuro — exibe PRO)
+        OemCard(
+            onClick = {},
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Verified,
+                        contentDescription = null,
+                        tint = theme.accent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Text(
+                        text = "Versão",
+                        color = palette.textPrimary,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = theme.accentSoft,
+                    border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.55f))
+                ) {
+                    Text(
+                        text = "PRO",
+                        color = theme.accent,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChangelogSheet(
+    remoteRelease: AppReleaseInfo?,
+    onDismiss: () -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+
+    OemBottomSheetPanel(
+        title = "Novidades",
+        onDismiss = onDismiss,
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Fechar", color = theme.accent, fontFamily = theme.uiFont)
+                }
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (remoteRelease?.isUpdateAvailable == true && remoteRelease.releaseNotes.isNotBlank()) {
+                Text(
+                    text = "Disponível: ${remoteRelease.tagName}",
+                    color = theme.accent,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp
+                )
+                Text(
+                    text = remoteRelease.releaseNotes,
+                    color = palette.textPrimary,
+                    fontFamily = theme.uiFont,
+                    fontSize = 13.sp
+                )
+                HorizontalDivider(color = palette.border)
+            }
+
+            AppUpdateChecker.builtInChangelog.forEach { (versionTitle, items) ->
+                Text(
+                    text = versionTitle,
+                    color = palette.textPrimary,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp
+                )
+                items.forEach { bullet ->
+                    Text(
+                        text = "• $bullet",
+                        color = palette.textSecondary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun BugReportFallbackSheet(
     onCopyEmail: () -> Unit,
     onDismiss: () -> Unit
@@ -2371,7 +2819,7 @@ private fun BugReportFallbackSheet(
         }
     ) {
         Text(
-            text = "Não foi possível abrir um aplicativo de e-mail. Entre em contato pelo endereço abaixo:",
+            text = "Entre em contato pelo e-mail abaixo:",
             color = palette.textSecondary,
             fontFamily = theme.uiFont,
             fontSize = 14.sp
