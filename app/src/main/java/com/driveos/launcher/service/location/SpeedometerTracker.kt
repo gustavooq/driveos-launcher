@@ -13,6 +13,8 @@ import android.os.CancellationSignal
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import com.driveos.core.telemetry.LocationSnapshot
+import com.driveos.core.telemetry.LocationSnapshotSource
 import com.driveos.core.telemetry.SpeedSource
 import com.driveos.core.telemetry.TelemetrySnapshot
 import com.driveos.core.telemetry.TelemetrySource
@@ -30,7 +32,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
-class SpeedometerTracker(private val context: Context) : TelemetrySource {
+class SpeedometerTracker(private val context: Context) : TelemetrySource, LocationSnapshotSource {
 
     private val locationManager =
         context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -39,6 +41,9 @@ class SpeedometerTracker(private val context: Context) : TelemetrySource {
 
     private val _telemetry = MutableStateFlow(TelemetrySnapshot())
     override val telemetry: StateFlow<TelemetrySnapshot> = _telemetry.asStateFlow()
+
+    private val _locationFlow = MutableStateFlow(LocationSnapshot())
+    override val locationFlow: StateFlow<LocationSnapshot> = _locationFlow.asStateFlow()
 
     private var tickerJob: Job? = null
     private var listening = false
@@ -50,6 +55,15 @@ class SpeedometerTracker(private val context: Context) : TelemetrySource {
                 rawSpeedKmh = kmh,
                 nowMs = SystemClock.elapsedRealtime(),
                 source = SpeedSource.GPS
+            )
+            _locationFlow.value = LocationSnapshot(
+                latitude = location.latitude,
+                longitude = location.longitude,
+                bearingDeg = if (location.hasBearing()) location.bearing else _locationFlow.value.bearingDeg,
+                speedKmh = kmh,
+                accuracyMeters = if (location.hasAccuracy()) location.accuracy else 0f,
+                timestampMs = location.time,
+                hasFix = true
             )
         }
 

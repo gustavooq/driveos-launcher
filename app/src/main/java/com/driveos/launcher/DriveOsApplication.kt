@@ -6,6 +6,9 @@ import com.driveos.core.telemetry.AppDeepLinkFactory
 import com.driveos.core.telemetry.AppDeepLinkHost
 import com.driveos.core.telemetry.DriveOsDeepLink
 import com.driveos.core.telemetry.VehicleProfileRepository
+import com.driveos.feature.gps.coordinator.GpsCoordinatorHost
+import com.driveos.feature.gps.coordinator.GpsFeatureCoordinator
+import com.driveos.feature.gps.data.preferences.GpsSettingsRepository
 import com.driveos.feature.music.coordinator.MusicCoordinatorHost
 import com.driveos.feature.music.coordinator.MusicFeatureCoordinator
 import com.driveos.feature.obd.data.preferences.ObdSettingsRepository
@@ -18,12 +21,16 @@ class DriveOsApplication :
     Application(),
     AppDeepLinkHost,
     MusicCoordinatorHost,
-    ObdCoordinatorHost {
+    ObdCoordinatorHost,
+    GpsCoordinatorHost {
 
     lateinit var vehicleProfileRepository: VehicleProfileRepository
         private set
 
     lateinit var obdSettingsRepository: ObdSettingsRepository
+        private set
+
+    lateinit var gpsSettingsRepository: GpsSettingsRepository
         private set
 
     lateinit var alertOverlayController: AlertOverlayController
@@ -33,6 +40,9 @@ class DriveOsApplication :
         private set
 
     override lateinit var obdCoordinator: ObdRuntimeCoordinator
+        private set
+
+    override lateinit var gpsCoordinator: GpsFeatureCoordinator
         private set
 
     override val deepLinkFactory: AppDeepLinkFactory = object : AppDeepLinkFactory {
@@ -56,6 +66,12 @@ class DriveOsApplication :
             vehicleProfileRepository = vehicleProfileRepository,
             dtcRepository = OfflineDtcRepository.fromAssets(this),
             alertOverlayController = alertOverlayController
+        )
+        // MapLibre is NEVER initialized here — strictly lazy inside MonochromeMapSurface.
+        gpsSettingsRepository = GpsSettingsRepository(this)
+        gpsCoordinator = GpsFeatureCoordinator(
+            context = this,
+            settingsRepository = gpsSettingsRepository
         )
     }
 

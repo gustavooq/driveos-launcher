@@ -7,7 +7,8 @@ enum class DriveOsDeepLink {
     OBD_DASHBOARD,
     OBD_DIAGNOSTICS,
     MUSIC_PLAYER,
-    MUSIC_LIBRARY
+    MUSIC_LIBRARY,
+    GPS
 }
 
 interface AppDeepLinkFactory {

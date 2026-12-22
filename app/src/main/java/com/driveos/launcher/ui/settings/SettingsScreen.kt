@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Security
@@ -74,6 +75,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,7 +109,12 @@ import com.driveos.core.ui.theme.LocalDriveOsTheme
 import com.driveos.core.ui.theme.ReadingScale
 import com.driveos.core.ui.theme.ThemeColorMode
 import com.driveos.core.ui.theme.contrastingTextColor
+import com.driveos.feature.gps.coordinator.GpsFeatureCoordinator
+import com.driveos.feature.gps.ui.GpsSettingsSection
 import com.driveos.feature.music.ui.MusicSettingsSection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.driveos.feature.obd.service.PermissionSummary
 import com.driveos.feature.obd.ui.ObdSettingsSection
 import com.driveos.launcher.R
@@ -199,7 +206,8 @@ fun SettingsScreen(
     onObdFeedback: (String) -> Unit,
     onSendBugReportEmail: () -> Boolean,
     onCopyText: (label: String, text: String, toastMessage: String) -> Unit,
-    onClearDiagnostics: () -> Unit
+    onClearDiagnostics: () -> Unit,
+    gpsCoordinator: GpsFeatureCoordinator
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
@@ -230,6 +238,7 @@ fun SettingsScreen(
             add(SettingsTab.PANEL)
             add(SettingsTab.MUSIC)
             add(SettingsTab.OBD)
+            add(SettingsTab.GPS)
             add(SettingsTab.APPEARANCE)
             add(SettingsTab.VEHICLE)
             add(SettingsTab.THEMES)
@@ -263,6 +272,35 @@ fun SettingsScreen(
     val fallbackCoverPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) onImportFallbackCover(uri) }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val radarTxtPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val (fileName, content) = withContext(Dispatchers.IO) {
+                    val name = uri.lastPathSegment?.substringAfterLast('/') ?: "radares.txt"
+                    val text = runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    }.getOrNull()
+                    name to text
+                }
+                if (content.isNullOrBlank()) {
+                    onObdFeedback("Não foi possível ler o arquivo .txt selecionado.")
+                } else {
+                    val res = gpsCoordinator.importMapaRadarContent(fileName, content)
+                    if (res.isValid) {
+                        val skipMsg = if (res.skippedLines > 0) " (${res.skippedLines} ignoradas)" else ""
+                        onObdFeedback("${res.points.size} radares importados$skipMsg")
+                    } else {
+                        onObdFeedback(res.errorMessage ?: "Arquivo MapaRadar inválido.")
+                    }
+                }
+            }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -312,6 +350,7 @@ fun SettingsScreen(
                             SettingsTab.PANEL -> Icons.Outlined.Dashboard
                             SettingsTab.MUSIC -> Icons.Outlined.LibraryMusic
                             SettingsTab.OBD -> Icons.Outlined.Speed
+                            SettingsTab.GPS -> Icons.Outlined.Navigation
                             SettingsTab.APPEARANCE -> Icons.Outlined.Palette
                             SettingsTab.VEHICLE -> Icons.Outlined.DirectionsCar
                             SettingsTab.THEMES -> Icons.Outlined.Tune
@@ -424,6 +463,31 @@ fun SettingsScreen(
                             )
                         }
 
+                        SettingsTab.GPS -> GpsSettingsSection(
+                            coordinator = gpsCoordinator,
+                            onRequestImportTxt = {
+                                radarTxtPicker.launch(arrayOf("text/plain", "text/*", "application/octet-stream"))
+                            },
+                            onShowMessage = onObdFeedback,
+                            migratedNavigationContent = {
+                                NavigationShortcutsCard(
+                                    settings = settings,
+                                    hasDndAccess = hasDndAccess,
+                                    isFetchingHomeLocation = isFetchingHomeLocation,
+                                    isFetchingWorkLocation = isFetchingWorkLocation,
+                                    homeSavedFeedback = homeSavedFeedback,
+                                    workSavedFeedback = workSavedFeedback,
+                                    onDefaultNavChange = onDefaultNavChange,
+                                    onSaveHomeAddress = onSaveHomeAddress,
+                                    onSaveWorkAddress = onSaveWorkAddress,
+                                    onUseCurrentLocationHome = onUseCurrentLocationHome,
+                                    onUseCurrentLocationWork = onUseCurrentLocationWork,
+                                    onDrivingModeBlockPopupsChange = onDrivingModeBlockPopupsChange,
+                                    onOpenMapsNotificationSettings = onOpenMapsNotificationSettings
+                                )
+                            }
+                        )
+
                         SettingsTab.APPEARANCE -> AppearanceSection(
                             settings = settings,
                             onThemeColorModeChange = onThemeColorModeChange,
@@ -436,27 +500,14 @@ fun SettingsScreen(
                         )
 
                         SettingsTab.VEHICLE -> VehicleSection(
-                            settings = settings,
                             vehicleProfile = vehicleProfile,
-                            hasDndAccess = hasDndAccess,
-                            isFetchingHomeLocation = isFetchingHomeLocation,
-                            isFetchingWorkLocation = isFetchingWorkLocation,
-                            homeSavedFeedback = homeSavedFeedback,
-                            workSavedFeedback = workSavedFeedback,
                             onImportVehicleClick = { vehicleImagePicker.launch(arrayOf("image/png", "image/*")) },
                             onRemoveVehicleImage = onRemoveVehicleImage,
                             onRestoreDefaultVehicleImage = onRestoreDefaultVehicleImage,
                             onWelcomeEnabledChange = onWelcomeEnabledChange,
                             onVehicleNameChange = onVehicleNameChange,
                             onImportBrandLogoClick = { brandLogoPicker.launch(arrayOf("image/png", "image/*")) },
-                            onRemoveBrandLogo = onRemoveBrandLogo,
-                            onDefaultNavChange = onDefaultNavChange,
-                            onSaveHomeAddress = onSaveHomeAddress,
-                            onSaveWorkAddress = onSaveWorkAddress,
-                            onUseCurrentLocationHome = onUseCurrentLocationHome,
-                            onUseCurrentLocationWork = onUseCurrentLocationWork,
-                            onDrivingModeBlockPopupsChange = onDrivingModeBlockPopupsChange,
-                            onOpenMapsNotificationSettings = onOpenMapsNotificationSettings
+                            onRemoveBrandLogo = onRemoveBrandLogo
                         )
 
                         SettingsTab.THEMES -> ThemesSection(
@@ -1234,27 +1285,14 @@ private fun AppearanceSection(
 
 @Composable
 private fun VehicleSection(
-    settings: LauncherSettings,
     vehicleProfile: UnifiedVehicleProfile,
-    hasDndAccess: Boolean,
-    isFetchingHomeLocation: Boolean,
-    isFetchingWorkLocation: Boolean,
-    homeSavedFeedback: Boolean,
-    workSavedFeedback: Boolean,
     onImportVehicleClick: () -> Unit,
     onRemoveVehicleImage: () -> Unit,
     onRestoreDefaultVehicleImage: () -> Unit,
     onWelcomeEnabledChange: (Boolean) -> Unit,
     onVehicleNameChange: (String) -> Unit,
     onImportBrandLogoClick: () -> Unit,
-    onRemoveBrandLogo: () -> Unit,
-    onDefaultNavChange: (String) -> Unit,
-    onSaveHomeAddress: (String) -> Unit,
-    onSaveWorkAddress: (String) -> Unit,
-    onUseCurrentLocationHome: () -> Unit,
-    onUseCurrentLocationWork: () -> Unit,
-    onDrivingModeBlockPopupsChange: (Boolean) -> Unit,
-    onOpenMapsNotificationSettings: () -> Unit
+    onRemoveBrandLogo: () -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
@@ -1262,8 +1300,6 @@ private fun VehicleSection(
     val switchColors = driveOsSwitchColors()
 
     var vehicleNameText by remember(vehicleProfile.name) { mutableStateOf(vehicleProfile.name) }
-    var homeText by remember(settings.homeAddress) { mutableStateOf(settings.homeAddress) }
-    var workText by remember(settings.workAddress) { mutableStateOf(settings.workAddress) }
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // 1. Identidade visual & Boas-vindas
@@ -1389,87 +1425,110 @@ private fun VehicleSection(
                 }
             }
         }
+    }
+}
 
-        // 2. Navegação & Modo Direção
-        OemCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
-            OemSectionTitle(
-                title = "Navegação & Modo Direção",
-                subtitle = "Aplicativo padrão, destinos rápidos e supressão de pop-ups."
+@Composable
+private fun NavigationShortcutsCard(
+    settings: LauncherSettings,
+    hasDndAccess: Boolean,
+    isFetchingHomeLocation: Boolean,
+    isFetchingWorkLocation: Boolean,
+    homeSavedFeedback: Boolean,
+    workSavedFeedback: Boolean,
+    onDefaultNavChange: (String) -> Unit,
+    onSaveHomeAddress: (String) -> Unit,
+    onSaveWorkAddress: (String) -> Unit,
+    onUseCurrentLocationHome: () -> Unit,
+    onUseCurrentLocationWork: () -> Unit,
+    onDrivingModeBlockPopupsChange: (Boolean) -> Unit,
+    onOpenMapsNotificationSettings: () -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+    val switchColors = driveOsSwitchColors()
+    var homeText by remember(settings.homeAddress) { mutableStateOf(settings.homeAddress) }
+    var workText by remember(settings.workAddress) { mutableStateOf(settings.workAddress) }
+
+    // Navegação & Modo Direção (migrado para a aba GPS)
+    OemCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
+        OemSectionTitle(
+            title = "Navegação & Modo Direção",
+            subtitle = "Aplicativo padrão, destinos rápidos e supressão de pop-ups."
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+
+        OemSettingRow(title = "Navegação padrão") {
+            OemSegmentedControl(
+                options = listOf(LauncherSettings.MAPS_PACKAGE, LauncherSettings.WAZE_PACKAGE),
+                selected = settings.defaultNavPackage,
+                labelProvider = { if (it == LauncherSettings.WAZE_PACKAGE) "Waze" else "Google Maps" },
+                onSelect = onDefaultNavChange
             )
-            Spacer(modifier = Modifier.height(6.dp))
+        }
 
-            OemSettingRow(title = "Navegação padrão") {
-                OemSegmentedControl(
-                    options = listOf(LauncherSettings.MAPS_PACKAGE, LauncherSettings.WAZE_PACKAGE),
-                    selected = settings.defaultNavPackage,
-                    labelProvider = { if (it == LauncherSettings.WAZE_PACKAGE) "Waze" else "Google Maps" },
-                    onSelect = onDefaultNavChange
-                )
-            }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp)
+        ) {
+            Text(
+                text = "Atalhos Casa e Trabalho",
+                color = palette.textPrimary,
+                fontFamily = theme.uiFont,
+                fontWeight = FontWeight.Medium,
+                fontSize = (15 * theme.scaleFactor).coerceAtMost(19f).sp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            CompactAddressRow(
+                placeholder = "Casa (Ex.: Av. Paulista, 1000)",
+                value = homeText,
+                isFetching = isFetchingHomeLocation,
+                savedFeedback = homeSavedFeedback,
+                onValueChange = { homeText = it },
+                onSave = { onSaveHomeAddress(homeText) },
+                onUseCurrentLocation = onUseCurrentLocationHome
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            CompactAddressRow(
+                placeholder = "Trabalho (Ex.: Rua Augusta, 500)",
+                value = workText,
+                isFetching = isFetchingWorkLocation,
+                savedFeedback = workSavedFeedback,
+                onValueChange = { workText = it },
+                onSave = { onSaveWorkAddress(workText) },
+                onUseCurrentLocation = onUseCurrentLocationWork
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(thickness = 0.5.dp, color = palette.border.copy(alpha = 0.7f))
+        }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 12.dp)
+        OemSettingRow(
+            title = "Modo Direção — bloquear pop-ups",
+            subtitle = if (hasDndAccess) {
+                "Oculta banners do Maps sem cortar som"
+            } else {
+                "Requer permissão Não Perturbe (toque para ativar)"
+            },
+            showDivider = false
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Atalhos Casa e Trabalho",
-                    color = palette.textPrimary,
-                    fontFamily = theme.uiFont,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = (15 * theme.scaleFactor).coerceAtMost(19f).sp
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                CompactAddressRow(
-                    placeholder = "Casa (Ex.: Av. Paulista, 1000)",
-                    value = homeText,
-                    isFetching = isFetchingHomeLocation,
-                    savedFeedback = homeSavedFeedback,
-                    onValueChange = { homeText = it },
-                    onSave = { onSaveHomeAddress(homeText) },
-                    onUseCurrentLocation = onUseCurrentLocationHome
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                CompactAddressRow(
-                    placeholder = "Trabalho (Ex.: Rua Augusta, 500)",
-                    value = workText,
-                    isFetching = isFetchingWorkLocation,
-                    savedFeedback = workSavedFeedback,
-                    onValueChange = { workText = it },
-                    onSave = { onSaveWorkAddress(workText) },
-                    onUseCurrentLocation = onUseCurrentLocationWork
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider(thickness = 0.5.dp, color = palette.border.copy(alpha = 0.7f))
-            }
-
-            OemSettingRow(
-                title = "Modo Direção — bloquear pop-ups",
-                subtitle = if (hasDndAccess) {
-                    "Oculta banners do Maps sem cortar som"
-                } else {
-                    "Requer permissão Não Perturbe (toque para ativar)"
-                },
-                showDivider = false
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    TextButton(onClick = onOpenMapsNotificationSettings) {
-                        Text(
-                            text = "Notificações do Maps >",
-                            color = theme.accent,
-                            fontFamily = theme.uiFont,
-                            fontSize = 13.sp
-                        )
-                    }
-                    Switch(
-                        checked = settings.drivingModeBlockPopups,
-                        onCheckedChange = onDrivingModeBlockPopupsChange,
-                        colors = switchColors
+                TextButton(onClick = onOpenMapsNotificationSettings) {
+                    Text(
+                        text = "Notificações do Maps >",
+                        color = theme.accent,
+                        fontFamily = theme.uiFont,
+                        fontSize = 13.sp
                     )
                 }
+                Switch(
+                    checked = settings.drivingModeBlockPopups,
+                    onCheckedChange = onDrivingModeBlockPopupsChange,
+                    colors = switchColors
+                )
             }
         }
     }

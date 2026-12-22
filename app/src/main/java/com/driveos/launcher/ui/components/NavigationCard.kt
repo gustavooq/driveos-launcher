@@ -35,6 +35,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,19 +74,35 @@ fun NavigationCard(
     isMediaMuted: Boolean = false,
     onVolumeDown: () -> Unit = {},
     onToggleMute: () -> Unit = {},
-    onVolumeUp: () -> Unit = {}
+    onVolumeUp: () -> Unit = {},
+    nativeGpsEnabled: Boolean = false,
+    isMapSurfaceActive: Boolean = false,
+    nativeMapContent: (@Composable (onCycleCardMode: () -> Unit, onExpandFullscreen: () -> Unit) -> Unit)? = null,
+    onExpandNativeGps: () -> Unit = {}
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
+    // 0 = Foto do Carro, 1 = Velocímetro, 2 = Mapa GPS (only when nativeGpsEnabled == true)
+    var cardCycleIndex by remember(nativeGpsEnabled) { mutableIntStateOf(0) }
+    val cycleCount = if (nativeGpsEnabled && nativeMapContent != null) 3 else 2
+    val onCycleCardMode: () -> Unit = {
+        cardCycleIndex = (cardCycleIndex + 1) % cycleCount
+    }
+
+    val showingNativeMap =
+        state !is NavigationState.Active &&
+            nativeGpsEnabled &&
+            nativeMapContent != null &&
+            cardCycleIndex == 2
 
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(palette.cardCornerRadius))
             .then(
-                if (state is NavigationState.Active) {
-                    Modifier.clickable(onClick = onOpenActiveNav)
-                } else {
-                    Modifier
+                when {
+                    state is NavigationState.Active -> Modifier.clickable(onClick = onOpenActiveNav)
+                    !showingNativeMap -> Modifier.clickable(onClick = onCycleCardMode)
+                    else -> Modifier
                 }
             ),
         shape = RoundedCornerShape(palette.cardCornerRadius),
@@ -92,6 +112,8 @@ fun NavigationCard(
         val visualKey = when (state) {
             is NavigationState.Active -> "active"
             is NavigationState.Idle -> when {
+                showingNativeMap -> "native_map"
+                cardCycleIndex == 1 -> if (state.isGpsLostWhileMoving) "gps_lost" else "speed"
                 suppressSpeedometer -> "vehicle"
                 state.showVehicleImage -> "vehicle"
                 state.isGpsLostWhileMoving -> "gps_lost"
@@ -110,6 +132,9 @@ fun NavigationCard(
                     if (active != null) {
                         ActiveNavigationContent(state = active)
                     }
+                }
+                "native_map" -> {
+                    nativeMapContent?.invoke(onCycleCardMode, onExpandNativeGps)
                 }
                 else -> {
                     val idle = state as? NavigationState.Idle ?: NavigationState.Idle()

@@ -26,8 +26,22 @@ data class TelemetrySnapshot(
     val isSignalLostWhileMoving: Boolean = false
 )
 
+data class LocationSnapshot(
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
+    val bearingDeg: Float = 0f,
+    val speedKmh: Int = 0,
+    val accuracyMeters: Float = 0f,
+    val timestampMs: Long = 0L,
+    val hasFix: Boolean = false
+)
+
 interface TelemetrySource {
     val telemetry: StateFlow<TelemetrySnapshot>
     fun start()
     fun stop()
+}
+
+interface LocationSnapshotSource {
+    val locationFlow: StateFlow<LocationSnapshot>
 }

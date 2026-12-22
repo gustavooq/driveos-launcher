@@ -20,4 +20,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "DriveOSLauncher"
-include(":core-ui", ":core-telemetry", ":feature-music", ":feature-obd", ":app")
+include(":core-ui", ":core-telemetry", ":feature-music", ":feature-obd", ":feature-gps", ":app")

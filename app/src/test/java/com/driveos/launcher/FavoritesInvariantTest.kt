@@ -128,4 +128,42 @@ class FavoritesInvariantTest {
         assertEquals(initial, FavoritesSlotManager.moveSlot(initial, fromSlot = -1, toSlot = 2))
         assertEquals(initial, FavoritesSlotManager.moveSlot(initial, fromSlot = 0, toSlot = 0))
     }
+
+    @Test
+    fun ensureInvariant_nativeGpsToken_addedWhenEnabledAndStrippedWhenDisabled() {
+        val gps = LauncherSettings.NATIVE_GPS_TOKEN
+        val disabled = FavoritesSlotManager.ensureInvariant(
+            mapOf(0 to music, 1 to gps, 2 to "com.waze/.Main"),
+            includeNativeGps = false
+        )
+        assertFalse(disabled.values.contains(gps))
+        assertEquals(mapOf(0 to music, 2 to "com.waze/.Main"), disabled)
+
+        val enabled = FavoritesSlotManager.ensureInvariant(
+            mapOf(0 to music, 2 to "com.waze/.Main"),
+            includeNativeGps = true
+        )
+        assertEquals(gps, enabled[1])
+        assertEquals(music, enabled[0])
+
+        val afterRemoveAttempt = FavoritesSlotManager.setAppAtSlot(
+            enabled,
+            slot = 1,
+            componentName = null,
+            includeNativeGps = true
+        )
+        assertEquals(enabled, afterRemoveAttempt)
+    }
+
+    @Test
+    fun ensureInvariant_nativeGpsEnabledAndFull_preservesMusicAndInsertsGps() {
+        val gps = LauncherSettings.NATIVE_GPS_TOKEN
+        val full = (0..FavoritesSlotManager.VALID_SLOT_RANGE_END).associateWith {
+            if (it == 0) music else "com.app.$it/.Main"
+        }
+        val result = FavoritesSlotManager.ensureInvariant(full, includeNativeGps = true)
+        assertEquals(music, result[0])
+        assertEquals(1, result.values.count { it == gps })
+        assertEquals(7, result.size)
+    }
 }

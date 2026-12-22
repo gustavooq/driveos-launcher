@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.driveos.core.telemetry.FuelType
+import com.driveos.core.telemetry.GpsHomeTelemetry
 import com.driveos.core.telemetry.HomeThemeData
 import com.driveos.core.telemetry.ObdHomeTelemetry
 import com.driveos.core.telemetry.UnifiedVehicleProfile
@@ -72,6 +73,7 @@ enum class SettingsTab(val label: String) {
     PANEL("Painel"),
     MUSIC("Música"),
     OBD("OBD-II"),
+    GPS("GPS"),
     APPEARANCE("Aparência"),
     VEHICLE("Veículo"),
     THEMES("Temas"),
@@ -88,6 +90,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val vehicleProfileRepo = driveOsApp.vehicleProfileRepository
     private val musicCoordinator = driveOsApp.musicCoordinator
     private val obdCoordinator = driveOsApp.obdCoordinator
+    val gpsCoordinator = driveOsApp.gpsCoordinator
 
     private val appsRepo = InstalledAppsRepository(context)
     private val fileStorage = InternalFileStorage(context)
@@ -108,14 +111,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     )
 
     val obdHomeTelemetry: StateFlow<ObdHomeTelemetry> = obdCoordinator.obdHomeTelemetry
+    val gpsHomeTelemetry: StateFlow<GpsHomeTelemetry> = gpsCoordinator.gpsTelemetry
 
     val homeThemeData: StateFlow<HomeThemeData> = combine(
         obdHomeTelemetry,
-        vehicleProfile
-    ) { obd, profile ->
+        vehicleProfile,
+        gpsHomeTelemetry
+    ) { obd, profile, gps ->
         HomeThemeData(
             obdTelemetry = obd,
-            vehicleProfile = profile
+            vehicleProfile = profile,
+            gpsTelemetry = gps
         )
     }.stateIn(
         scope = viewModelScope,
@@ -219,6 +225,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     init {
         refreshPermissions()
+        // Share single LocationManager subscription with :feature-gps
+        viewModelScope.launch {
+            speedometer.locationFlow.collect { snapshot ->
+                gpsCoordinator.onLocationUpdate(snapshot)
+            }
+        }
+        // Keep fixed GPS favorite slot synced with nativeGpsEnabled
+        viewModelScope.launch {
+            gpsCoordinator.settings
+                .map { it.nativeGpsEnabled }
+                .collect { enabled ->
+                    settingsRepo.syncNativeGpsFavoriteSlot(enabled)
+                }
+        }
     }
 
     fun onResume() {
@@ -397,11 +417,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setFavoriteSlot(slot: Int, componentName: String?) {
-        viewModelScope.launch { settingsRepo.setFavoriteSlot(slot, componentName) }
+        val gpsEnabled = gpsCoordinator.settings.value.nativeGpsEnabled
+        viewModelScope.launch { settingsRepo.setFavoriteSlot(slot, componentName, gpsEnabled) }
     }
 
     fun moveFavoriteSlot(fromSlot: Int, toSlot: Int) {
-        viewModelScope.launch { settingsRepo.moveFavoriteSlot(fromSlot, toSlot) }
+        val gpsEnabled = gpsCoordinator.settings.value.nativeGpsEnabled
+        viewModelScope.launch { settingsRepo.moveFavoriteSlot(fromSlot, toSlot, gpsEnabled) }
     }
 
     fun setHiddenApps(hidden: Set<String>) {

@@ -245,25 +245,37 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun setFavoriteSlot(slot: Int, componentName: String?) {
+    suspend fun setFavoriteSlot(slot: Int, componentName: String?, includeNativeGps: Boolean = false) {
         context.dataStore.edit { prefs ->
             val updated = FavoritesSlotManager.setAppAtSlot(
                 current = decodeFavoriteMap(prefs[Keys.FAVORITE_APPS]),
                 slot = slot,
-                componentName = componentName
+                componentName = componentName,
+                includeNativeGps = includeNativeGps
             )
             prefs[Keys.FAVORITE_APPS] = encodeFavoriteMap(updated)
         }
     }
 
-    suspend fun moveFavoriteSlot(fromSlot: Int, toSlot: Int) {
+    suspend fun moveFavoriteSlot(fromSlot: Int, toSlot: Int, includeNativeGps: Boolean = false) {
         context.dataStore.edit { prefs ->
             val updated = FavoritesSlotManager.moveSlot(
                 current = decodeFavoriteMap(prefs[Keys.FAVORITE_APPS]),
                 fromSlot = fromSlot,
-                toSlot = toSlot
+                toSlot = toSlot,
+                includeNativeGps = includeNativeGps
             )
             prefs[Keys.FAVORITE_APPS] = encodeFavoriteMap(updated)
+        }
+    }
+
+    suspend fun syncNativeGpsFavoriteSlot(includeNativeGps: Boolean) {
+        context.dataStore.edit { prefs ->
+            val current = decodeFavoriteMap(prefs[Keys.FAVORITE_APPS])
+            val updated = FavoritesSlotManager.ensureInvariant(current, includeNativeGps = includeNativeGps)
+            if (updated != current) {
+                prefs[Keys.FAVORITE_APPS] = encodeFavoriteMap(updated)
+            }
         }
     }
 

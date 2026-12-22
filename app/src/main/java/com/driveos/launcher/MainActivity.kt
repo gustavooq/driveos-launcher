@@ -47,6 +47,9 @@ import com.driveos.core.ui.components.OemToastBanner
 import com.driveos.core.ui.theme.DriveOsTheme
 import com.driveos.core.ui.theme.LocalDriveOsTheme
 import com.driveos.core.ui.theme.ThemeColorMode
+import com.driveos.feature.gps.coordinator.GpsFeatureCoordinator
+import com.driveos.feature.gps.ui.GpsFullscreenScreen
+import com.driveos.feature.gps.ui.MonochromeMapSurface
 import com.driveos.feature.music.ui.MusicEntryScreen
 import com.driveos.feature.music.ui.MusicFeatureScreen
 import com.driveos.feature.obd.ui.ObdPageScreen
@@ -64,6 +67,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 private sealed interface ScreenRoute {
     data object Home : ScreenRoute
+    data object Gps : ScreenRoute
     data class Music(val entryScreen: MusicEntryScreen = MusicEntryScreen.AUTO) : ScreenRoute
     data class Drawer(val selectingSlot: Int? = null) : ScreenRoute
     data class Settings(val initialTab: SettingsTab = SettingsTab.PANEL) : ScreenRoute
@@ -99,6 +103,8 @@ class MainActivity : ComponentActivity() {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val vehicleProfile by viewModel.vehicleProfile.collectAsStateWithLifecycle()
             val obdHomeTelemetry by viewModel.obdHomeTelemetry.collectAsStateWithLifecycle()
+            val gpsHomeTelemetry by viewModel.gpsHomeTelemetry.collectAsStateWithLifecycle()
+            val gpsSettings by viewModel.gpsCoordinator.settings.collectAsStateWithLifecycle()
             val homeThemeData by viewModel.homeThemeData.collectAsStateWithLifecycle()
             val navigationState by viewModel.navigationState.collectAsStateWithLifecycle()
             val mediaState by viewModel.mediaState.collectAsStateWithLifecycle()
@@ -260,6 +266,7 @@ class MainActivity : ComponentActivity() {
                     DriveOsDeepLink.OBD_DIAGNOSTICS -> navigateToObd(ObdSubTab.DIAGNOSTICS)
                     DriveOsDeepLink.MUSIC_PLAYER -> currentRoute = ScreenRoute.Music(MusicEntryScreen.PLAYER)
                     DriveOsDeepLink.MUSIC_LIBRARY -> currentRoute = ScreenRoute.Music(MusicEntryScreen.LIBRARY)
+                    DriveOsDeepLink.GPS -> currentRoute = ScreenRoute.Gps
                 }
                 pendingDeepLink.value = null
             }
@@ -283,7 +290,17 @@ class MainActivity : ComponentActivity() {
                 readingScale = settings.readingScale
             ) {
                 val palette = LocalDriveOsTheme.current.palette
-                val activeAlert = obdHomeTelemetry.activeAlerts.firstOrNull()
+                val obdAlert = obdHomeTelemetry.activeAlerts.firstOrNull()
+                val radarAlert = gpsHomeTelemetry.activeRadar
+                val obdCritical = obdAlert?.takeIf { it.isCritical }
+                val radarOverspeed = radarAlert?.takeIf { it.isOverspeeding }
+                val bannerKey = when {
+                    obdCritical != null -> "obd_crit"
+                    radarOverspeed != null -> "radar_crit"
+                    radarAlert != null -> "radar_warn"
+                    obdAlert != null -> "obd_warn"
+                    else -> null
+                }
 
                 Box(
                     modifier = Modifier
@@ -305,27 +322,43 @@ class MainActivity : ComponentActivity() {
                     } else {
                         Column(modifier = Modifier.fillMaxSize()) {
                             AnimatedVisibility(
-                                visible = activeAlert != null,
+                                visible = bannerKey != null,
                                 enter = expandVertically() + fadeIn(),
                                 exit = shrinkVertically() + fadeOut()
                             ) {
-                                activeAlert?.let { alert ->
-                                    GlobalAlertBannerStrip(
-                                        title = alert.title,
-                                        message = alert.message,
-                                        metricBadge = alert.metricBadge,
-                                        isCritical = alert.isCritical,
-                                        onSilence = { viewModel.silenceGlobalObdAlert(alert.id) },
-                                        onClick = {
-                                            navigateToObd(
-                                                if (alert.opensDiagnostics) {
-                                                    ObdSubTab.DIAGNOSTICS
-                                                } else {
-                                                    ObdSubTab.DASHBOARD
-                                                }
-                                            )
-                                        }
-                                    )
+                                when (bannerKey) {
+                                    "obd_crit", "obd_warn" -> obdAlert?.let { alert ->
+                                        GlobalAlertBannerStrip(
+                                            title = alert.title,
+                                            message = alert.message,
+                                            metricBadge = alert.metricBadge,
+                                            isCritical = alert.isCritical,
+                                            onSilence = { viewModel.silenceGlobalObdAlert(alert.id) },
+                                            onClick = {
+                                                navigateToObd(
+                                                    if (alert.opensDiagnostics) {
+                                                        ObdSubTab.DIAGNOSTICS
+                                                    } else {
+                                                        ObdSubTab.DASHBOARD
+                                                    }
+                                                )
+                                            }
+                                        )
+                                    }
+                                    "radar_crit", "radar_warn" -> radarAlert?.let { r ->
+                                        GlobalAlertBannerStrip(
+                                            title = if (r.isOverspeeding) "Acima do limite!" else r.type.label,
+                                            message = "${r.type.label} a ${r.distanceMeters} m",
+                                            metricBadge = if (r.speedLimitKmh > 0) "${r.speedLimitKmh} km/h" else "${r.distanceMeters} m",
+                                            isCritical = r.isOverspeeding,
+                                            onSilence = {
+                                                viewModel.gpsCoordinator.setRadarSoundMode(
+                                                    com.driveos.core.telemetry.RadarSoundMode.SILENT
+                                                )
+                                            },
+                                            onClick = { currentRoute = ScreenRoute.Gps }
+                                        )
+                                    }
                                 }
                             }
 
@@ -368,14 +401,14 @@ class MainActivity : ComponentActivity() {
                                         onHomeClick = {
                                             viewModel.navigateHome(
                                                 onMissingAddress = {
-                                                    openSettings(SettingsTab.VEHICLE, ScreenRoute.Home)
+                                                    openSettings(SettingsTab.GPS, ScreenRoute.Home)
                                                 }
                                             )
                                         },
                                         onWorkClick = {
                                             viewModel.navigateWork(
                                                 onMissingAddress = {
-                                                    openSettings(SettingsTab.VEHICLE, ScreenRoute.Home)
+                                                    openSettings(SettingsTab.GPS, ScreenRoute.Home)
                                                 }
                                             )
                                         },
@@ -422,6 +455,27 @@ class MainActivity : ComponentActivity() {
                                         onToggleMute = viewModel::toggleMediaMute,
                                         onVolumeUp = {
                                             viewModel.adjustMediaVolume(android.media.AudioManager.ADJUST_RAISE)
+                                        },
+                                        nativeGpsEnabled = gpsSettings.nativeGpsEnabled,
+                                        nativeMapContent = { isActive, onCycleCardMode, onExpandFullscreen ->
+                                            MonochromeMapSurface(
+                                                coordinator = viewModel.gpsCoordinator,
+                                                isCardMode = true,
+                                                isActive = isActive && currentRoute == ScreenRoute.Home,
+                                                onCycleCardMode = onCycleCardMode,
+                                                onExpandFullscreen = onExpandFullscreen
+                                            )
+                                        },
+                                        onOpenNativeGps = {
+                                            currentRoute = ScreenRoute.Gps
+                                        }
+                                    )
+
+                                    ScreenRoute.Gps -> GpsFullscreenScreen(
+                                        coordinator = viewModel.gpsCoordinator,
+                                        onBack = { currentRoute = ScreenRoute.Home },
+                                        onOpenSettings = {
+                                            openSettings(SettingsTab.GPS, ScreenRoute.Gps)
                                         }
                                     )
 
@@ -518,7 +572,8 @@ class MainActivity : ComponentActivity() {
                                         onObdFeedback = viewModel::showToast,
                                         onSendBugReportEmail = viewModel::sendBugReportEmail,
                                         onCopyText = viewModel::copyToClipboard,
-                                        onClearDiagnostics = viewModel::clearDiagnosticLogs
+                                        onClearDiagnostics = viewModel::clearDiagnosticLogs,
+                                        gpsCoordinator = viewModel.gpsCoordinator
                                     )
                                 }
                             }

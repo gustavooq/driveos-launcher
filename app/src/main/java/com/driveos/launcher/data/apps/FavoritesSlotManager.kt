@@ -5,28 +5,47 @@ import com.driveos.launcher.data.model.LauncherSettings
 object FavoritesSlotManager {
     const val VALID_SLOT_RANGE_END = 6
 
-    fun ensureInvariant(raw: Map<Int, String>): Map<Int, String> {
+    fun ensureInvariant(
+        raw: Map<Int, String>,
+        includeNativeGps: Boolean = false
+    ): Map<Int, String> {
         val cleaned = sortedMapOf<Int, String>()
         var musicSlot: Int? = null
+        var gpsSlot: Int? = null
 
         raw.entries
             .sortedBy { it.key }
             .forEach { (slot, value) ->
                 if (slot !in 0..VALID_SLOT_RANGE_END || value.isBlank()) return@forEach
                 val trimmed = value.trim()
-                if (trimmed == LauncherSettings.NATIVE_MUSIC_TOKEN) {
-                    if (musicSlot == null) {
-                        musicSlot = slot
-                        cleaned[slot] = trimmed
+                when (trimmed) {
+                    LauncherSettings.NATIVE_MUSIC_TOKEN -> {
+                        if (musicSlot == null) {
+                            musicSlot = slot
+                            cleaned[slot] = trimmed
+                        }
                     }
-                } else {
-                    cleaned[slot] = trimmed
+                    LauncherSettings.NATIVE_GPS_TOKEN -> {
+                        if (includeNativeGps && gpsSlot == null) {
+                            gpsSlot = slot
+                            cleaned[slot] = trimmed
+                        }
+                    }
+                    else -> cleaned[slot] = trimmed
                 }
             }
 
         if (musicSlot == null) {
             val firstFreeSlot = (0..VALID_SLOT_RANGE_END).firstOrNull { it !in cleaned } ?: 0
             cleaned[firstFreeSlot] = LauncherSettings.NATIVE_MUSIC_TOKEN
+            musicSlot = firstFreeSlot
+        }
+
+        if (includeNativeGps && gpsSlot == null) {
+            val firstFreeSlot = (0..VALID_SLOT_RANGE_END).firstOrNull { it !in cleaned }
+                ?: (0..VALID_SLOT_RANGE_END).firstOrNull { cleaned[it] != LauncherSettings.NATIVE_MUSIC_TOKEN }
+                ?: 1
+            cleaned[firstFreeSlot] = LauncherSettings.NATIVE_GPS_TOKEN
         }
 
         return cleaned.toMap()
@@ -35,14 +54,18 @@ object FavoritesSlotManager {
     fun setAppAtSlot(
         current: Map<Int, String>,
         slot: Int,
-        componentName: String?
+        componentName: String?,
+        includeNativeGps: Boolean = false
     ): Map<Int, String> {
-        val normalized = ensureInvariant(current)
+        val normalized = ensureInvariant(current, includeNativeGps)
         if (slot !in 0..VALID_SLOT_RANGE_END) return normalized
-        if (normalized[slot] == LauncherSettings.NATIVE_MUSIC_TOKEN) return normalized
+        val existing = normalized[slot]
+        if (existing == LauncherSettings.NATIVE_MUSIC_TOKEN) return normalized
+        if (includeNativeGps && existing == LauncherSettings.NATIVE_GPS_TOKEN) return normalized
 
         val trimmed = componentName?.trim()
         if (trimmed == LauncherSettings.NATIVE_MUSIC_TOKEN) return normalized
+        if (trimmed == LauncherSettings.NATIVE_GPS_TOKEN) return normalized
 
         val updated = normalized.toMutableMap()
         if (trimmed.isNullOrEmpty()) {
@@ -50,15 +73,16 @@ object FavoritesSlotManager {
         } else {
             updated[slot] = trimmed
         }
-        return ensureInvariant(updated)
+        return ensureInvariant(updated, includeNativeGps)
     }
 
     fun moveSlot(
         current: Map<Int, String>,
         fromSlot: Int,
-        toSlot: Int
+        toSlot: Int,
+        includeNativeGps: Boolean = false
     ): Map<Int, String> {
-        val normalized = ensureInvariant(current)
+        val normalized = ensureInvariant(current, includeNativeGps)
         if (
             fromSlot !in 0..VALID_SLOT_RANGE_END ||
             toSlot !in 0..VALID_SLOT_RANGE_END ||
@@ -83,6 +107,6 @@ object FavoritesSlotManager {
             updated.remove(toSlot)
         }
 
-        return ensureInvariant(updated)
+        return ensureInvariant(updated, includeNativeGps)
     }
 }

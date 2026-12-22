@@ -46,7 +46,11 @@ fun DashboardPage(
     isMediaMuted: Boolean = false,
     onVolumeDown: () -> Unit = {},
     onToggleMute: () -> Unit = {},
-    onVolumeUp: () -> Unit = {}
+    onVolumeUp: () -> Unit = {},
+    nativeGpsEnabled: Boolean = false,
+    isMapSurfaceActive: Boolean = false,
+    nativeMapContent: (@Composable (isActive: Boolean, onCycleCardMode: () -> Unit, onExpandFullscreen: () -> Unit) -> Unit)? = null,
+    onExpandNativeGps: () -> Unit = {}
 ) {
     val vehicleProfile = homeThemeData.vehicleProfile
     val paddingModifier = Modifier
@@ -82,6 +86,12 @@ fun DashboardPage(
             onVolumeDown = onVolumeDown,
             onToggleMute = onToggleMute,
             onVolumeUp = onVolumeUp,
+            nativeGpsEnabled = nativeGpsEnabled,
+            isMapSurfaceActive = isMapSurfaceActive,
+            nativeMapContent = nativeMapContent?.let { renderer ->
+                { onCycle, onExpand -> renderer(isMapSurfaceActive, onCycle, onExpand) }
+            },
+            onExpandNativeGps = onExpandNativeGps,
             modifier = paddingModifier
         )
         HomeDisplayMode.CLOCK_ONLY -> FullscreenClockCard(
@@ -111,6 +121,12 @@ fun DashboardPage(
                         onVolumeDown = onVolumeDown,
                         onToggleMute = onToggleMute,
                         onVolumeUp = onVolumeUp,
+                        nativeGpsEnabled = nativeGpsEnabled,
+                        isMapSurfaceActive = isMapSurfaceActive,
+                        nativeMapContent = nativeMapContent?.let { renderer ->
+                            { onCycle, onExpand -> renderer(isMapSurfaceActive, onCycle, onExpand) }
+                        },
+                        onExpandNativeGps = onExpandNativeGps,
                         modifier = mod
                     )
                     PrimaryCardSlot.PLAYER -> MediaCard(

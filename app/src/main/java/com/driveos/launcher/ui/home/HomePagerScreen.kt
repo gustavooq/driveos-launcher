@@ -66,7 +66,10 @@ fun HomePagerScreen(
     isMediaMuted: Boolean = false,
     onVolumeDown: () -> Unit = {},
     onToggleMute: () -> Unit = {},
-    onVolumeUp: () -> Unit = {}
+    onVolumeUp: () -> Unit = {},
+    nativeGpsEnabled: Boolean = false,
+    nativeMapContent: (@Composable (isActive: Boolean, onCycleCardMode: () -> Unit, onExpandFullscreen: () -> Unit) -> Unit)? = null,
+    onOpenNativeGps: () -> Unit = {}
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
@@ -110,7 +113,11 @@ fun HomePagerScreen(
                     isMediaMuted = isMediaMuted,
                     onVolumeDown = onVolumeDown,
                     onToggleMute = onToggleMute,
-                    onVolumeUp = onVolumeUp
+                    onVolumeUp = onVolumeUp,
+                    nativeGpsEnabled = nativeGpsEnabled,
+                    isMapSurfaceActive = pagerState.currentPage == DASHBOARD_PAGE_INDEX,
+                    nativeMapContent = nativeMapContent,
+                    onExpandNativeGps = onOpenNativeGps
                 )
                 else -> FavoritesPage(
                     systemStatus = systemStatus,
@@ -120,6 +127,7 @@ fun HomePagerScreen(
                     installedApps = installedApps,
                     onLaunchApp = onLaunchApp,
                     onOpenNativeMusic = onOpenNativeMusic,
+                    onOpenNativeGps = onOpenNativeGps,
                     onPickFavoriteSlot = onPickFavoriteSlot,
                     onMoveFavoriteSlot = onMoveFavoriteSlot,
                     onRemoveFavoriteSlot = onRemoveFavoriteSlot,

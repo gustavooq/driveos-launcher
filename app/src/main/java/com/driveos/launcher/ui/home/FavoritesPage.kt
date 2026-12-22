@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.GpsOff
+import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.WifiOff
@@ -68,6 +69,7 @@ fun FavoritesPage(
     installedApps: List<AppInfo>,
     onLaunchApp: (String) -> Unit,
     onOpenNativeMusic: () -> Unit,
+    onOpenNativeGps: () -> Unit = {},
     onPickFavoriteSlot: (Int) -> Unit,
     onMoveFavoriteSlot: (fromSlot: Int, toSlot: Int) -> Unit,
     onRemoveFavoriteSlot: (Int) -> Unit,
@@ -217,6 +219,17 @@ fun FavoritesPage(
                                         .weight(1f)
                                         .fillMaxHeight()
                                 )
+                            } else if (token == LauncherSettings.NATIVE_GPS_TOKEN) {
+                                NativeGpsFavoriteTile(
+                                    onClick = onOpenNativeGps,
+                                    onLongClick = {
+                                        movingFromSlot = null
+                                        menuSlot = slot
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                )
                             } else {
                                 val app = token?.let { appsByComponent[it] }
                                 FavoriteSlotTile(
@@ -252,10 +265,10 @@ fun FavoritesPage(
     when {
         activeMoveSource != null -> {
             val sourceToken = favoriteSlots[activeMoveSource]
-            val sourceLabel = if (sourceToken == LauncherSettings.NATIVE_MUSIC_TOKEN) {
-                "Música"
-            } else {
-                sourceToken?.let { appsByComponent[it]?.label } ?: "Atalho"
+            val sourceLabel = when (sourceToken) {
+                LauncherSettings.NATIVE_MUSIC_TOKEN -> "Música"
+                LauncherSettings.NATIVE_GPS_TOKEN -> "GPS"
+                else -> sourceToken?.let { appsByComponent[it]?.label } ?: "Atalho"
             }
             MoveFavoriteSlotSheet(
                 title = "Mover \"$sourceLabel\"",
@@ -279,9 +292,16 @@ fun FavoritesPage(
         selectedSlot != null -> {
             val selectedToken = favoriteSlots[selectedSlot]
             val isNativeMusic = selectedToken == LauncherSettings.NATIVE_MUSIC_TOKEN
-            if (isNativeMusic) {
+            val isNativeGps = selectedToken == LauncherSettings.NATIVE_GPS_TOKEN
+            if (isNativeMusic || isNativeGps) {
+                val fixedTitle = if (isNativeGps) "GPS" else "Música"
+                val fixedDesc = if (isNativeGps) {
+                    "O atalho nativo de GPS é fixo nos favoritos enquanto o GPS Nativo estiver ativado. Toque em \"Mover posição\" para escolher outra posição."
+                } else {
+                    "O atalho nativo de música é fixo nos favoritos. Toque em \"Mover posição\" para escolher outra posição."
+                }
                 OemBottomSheetPanel(
-                    title = "Música",
+                    title = fixedTitle,
                     onDismiss = { menuSlot = null },
                     footer = {
                         Row(
@@ -305,7 +325,7 @@ fun FavoritesPage(
                     }
                 ) {
                     Text(
-                        text = "O atalho nativo de música é fixo nos favoritos. Toque em \"Mover posição\" para escolher outra posição.",
+                        text = fixedDesc,
                         color = palette.textSecondary,
                         fontFamily = theme.uiFont,
                         fontSize = (15 * theme.scaleFactor).sp
@@ -452,9 +472,11 @@ private fun MoveFavoriteSlotSheet(
                             val isOrigin = slot == fromSlot
                             val token = favoriteSlots[slot]
                             val isMusic = token == LauncherSettings.NATIVE_MUSIC_TOKEN
-                            val app = if (!isMusic) token?.let { appsByComponent[it] } else null
+                            val isGps = token == LauncherSettings.NATIVE_GPS_TOKEN
+                            val app = if (!isMusic && !isGps) token?.let { appsByComponent[it] } else null
                             val slotLabel = when {
                                 isMusic -> "Música"
+                                isGps -> "GPS"
                                 app != null -> app.label
                                 else -> "Vazio"
                             }
@@ -480,6 +502,12 @@ private fun MoveFavoriteSlotSheet(
                                 ) {
                                     when {
                                         isMusic -> NativeMusicIcon(useOemIcons = useOemIcons, size = 28.dp)
+                                        isGps -> Icon(
+                                            imageVector = Icons.Outlined.Navigation,
+                                            contentDescription = "GPS",
+                                            tint = theme.accent,
+                                            modifier = Modifier.size(28.dp)
+                                        )
                                         app != null -> OemAppIcon(app = app, useOemIcons = useOemIcons, size = 28.dp)
                                         else -> Text(
                                             text = "${slot + 1}",
@@ -544,6 +572,61 @@ private fun NativeMusicFavoriteTile(
             Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = "Música",
+                color = palette.textPrimary,
+                fontFamily = theme.uiFont,
+                fontWeight = FontWeight.Medium,
+                fontSize = (16 * theme.scaleFactor).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun NativeGpsFavoriteTile(
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+    val shape = RoundedCornerShape(palette.cardCornerRadius)
+
+    Surface(
+        modifier = modifier
+            .clip(shape)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        shape = shape,
+        color = palette.surface,
+        border = BorderStroke(palette.cardBorderWidth, palette.border)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(theme.accentSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Navigation,
+                    contentDescription = "GPS",
+                    tint = theme.accent,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = "GPS",
                 color = palette.textPrimary,
                 fontFamily = theme.uiFont,
                 fontWeight = FontWeight.Medium,

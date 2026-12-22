@@ -137,6 +137,7 @@ data class LauncherSettings(
         const val MAPS_PACKAGE = "com.google.android.apps.maps"
         const val WAZE_PACKAGE = "com.waze"
         const val NATIVE_MUSIC_TOKEN = "internal://driveos/music"
+        const val NATIVE_GPS_TOKEN = "internal://driveos/gps"
         const val MAX_FAVORITE_SLOTS = 7
     }
 }
