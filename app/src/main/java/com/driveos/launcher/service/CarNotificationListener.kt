@@ -11,10 +11,12 @@ import android.service.notification.StatusBarNotification
 import com.driveos.launcher.data.model.LauncherSettings
 import com.driveos.launcher.data.model.NavigationState
 import com.driveos.launcher.data.model.NotificationDiagnosticEntry
+import com.driveos.launcher.service.media.RadioNotificationParser
 import com.driveos.launcher.service.navigation.GoogleMapsParser
 import com.driveos.launcher.service.navigation.NavigationNotificationParser
 import com.driveos.launcher.service.navigation.WazeParser
 import com.driveos.launcher.service.navigation.extractLargeIconBitmap
+import com.driveos.launcher.service.navigation.extractRemoteViewsContent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,7 +34,8 @@ data class NotificationMediaFallback(
     val playPauseIntent: PendingIntent? = null,
     val prevIntent: PendingIntent? = null,
     val nextIntent: PendingIntent? = null,
-    val contentIntent: PendingIntent? = null
+    val contentIntent: PendingIntent? = null,
+    val sourceLabel: String? = null
 )
 
 object NotificationBridge {
@@ -145,9 +148,7 @@ class CarNotificationListener : NotificationListenerService() {
         }
 
         fun refreshActiveIfConnected() {
-            if (NotificationBridge.activeNavigation.value == null) {
-                activeInstance?.get()?.refreshActiveNotifications()
-            }
+            activeInstance?.get()?.refreshActiveNotifications()
         }
     }
 
@@ -170,10 +171,9 @@ class CarNotificationListener : NotificationListenerService() {
         // Never process or echo our own notifications (e.g. native MusicPlaybackService)
         if (sbn.packageName == packageName) return
 
-        recordIfInteresting(sbn)
-
         val parser = parsers.firstOrNull { it.canParse(sbn) }
         if (parser != null) {
+            recordIfInteresting(sbn, emptyList())
             val parsed = parser.parse(this, sbn)
             if (parsed != null) {
                 NotificationBridge.updateNavigation(parsed)
@@ -181,11 +181,59 @@ class CarNotificationListener : NotificationListenerService() {
             return
         }
 
-        if (isMediaOrRadioNotification(sbn)) {
-            extractMediaFallback(sbn)?.let { fallback ->
+        val notification = sbn.notification ?: return
+        val extras = notification.extras
+        val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+        val subText = extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
+        val bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+        val tickerText = notification.tickerText?.toString()
+
+        val needsRemoteViews = title.isNullOrBlank() || text.isNullOrBlank() ||
+            hasCustomRemoteViews(notification)
+        val (remoteLines, remoteIcon) = if (needsRemoteViews) {
+            extractRemoteViewsContent(this, notification)
+        } else {
+            emptyList<String>() to null
+        }
+
+        val allLines = buildList {
+            listOf(title, text, subText, bigText, tickerText).forEach { value ->
+                if (!value.isNullOrBlank()) add(value.trim())
+            }
+            addAll(remoteLines)
+        }
+
+        recordIfInteresting(sbn, allLines)
+
+        val hasMediaSession = extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true
+        val template = extras?.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        val hasMediaStyle = template.contains("MediaStyle", ignoreCase = true)
+
+        if (RadioNotificationParser.shouldCaptureAsMediaOrRadio(
+                packageName = sbn.packageName.orEmpty(),
+                ownPackageName = packageName,
+                preferredMusicPackage = NotificationBridge.preferredMusicPackage,
+                category = notification.category,
+                hasMediaSessionExtra = hasMediaSession,
+                hasMediaStyle = hasMediaStyle,
+                isOngoing = sbn.isOngoing,
+                allTextLines = allLines
+            )
+        ) {
+            extractMediaFallback(
+                sbn = sbn,
+                title = title,
+                text = text,
+                subText = subText,
+                bigText = bigText,
+                tickerText = tickerText,
+                remoteLines = remoteLines,
+                remoteIcon = remoteIcon
+            )?.let { fallback ->
                 val current = NotificationBridge.notificationMedia.value
                 val preferred = NotificationBridge.preferredMusicPackage
-                // Prioritize the user's selected external player if present
+                // Prioritize the user's selected external player or an actively playing radio/media
                 if (current == null ||
                     fallback.packageName == preferred ||
                     current.packageName != preferred ||
@@ -197,53 +245,49 @@ class CarNotificationListener : NotificationListenerService() {
         }
     }
 
-    private fun isMediaOrRadioNotification(sbn: StatusBarNotification): Boolean {
-        val pkg = sbn.packageName ?: return false
-        if (pkg == packageName || pkg == LauncherSettings.MAPS_PACKAGE || pkg == LauncherSettings.WAZE_PACKAGE) {
-            return false
-        }
-        val notification = sbn.notification ?: return false
-        if (pkg == NotificationBridge.preferredMusicPackage) return true
-        if (notification.category == Notification.CATEGORY_TRANSPORT) return true
-        if (notification.extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true) return true
-        val lower = pkg.lowercase()
-        return sbn.isOngoing && mediaKeywords.any { lower.contains(it) }
-    }
+    @Suppress("DEPRECATION")
+    private fun hasCustomRemoteViews(notification: Notification): Boolean =
+        notification.contentView != null || notification.bigContentView != null
 
-    private fun extractMediaFallback(sbn: StatusBarNotification): NotificationMediaFallback? {
+    private fun extractMediaFallback(
+        sbn: StatusBarNotification,
+        title: String?,
+        text: String?,
+        subText: String?,
+        bigText: String?,
+        tickerText: String?,
+        remoteLines: List<String>,
+        remoteIcon: Bitmap?
+    ): NotificationMediaFallback? {
         val notification = sbn.notification ?: return null
-        val extras = notification.extras ?: return null
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-        val artist = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()
-            ?: extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim()
-            ?: ""
-        if (title.isBlank() && artist.isBlank()) return null
+        val actionLabels = notification.actions?.mapNotNull { it.title?.toString() }.orEmpty()
 
-        val art = extractLargeIconBitmap(this, notification.getLargeIcon())
+        val parsed = RadioNotificationParser.parse(
+            packageName = sbn.packageName.orEmpty(),
+            title = title,
+            text = text,
+            subText = subText,
+            bigText = bigText,
+            tickerText = tickerText,
+            remoteViewsLines = remoteLines,
+            isOngoing = sbn.isOngoing,
+            actionLabels = actionLabels
+        ) ?: return null
+
+        val art = extractLargeIconBitmap(this, notification.getLargeIcon()) ?: remoteIcon
 
         var playPause: PendingIntent? = null
         var prev: PendingIntent? = null
         var next: PendingIntent? = null
-        var inferredPlaying = sbn.isOngoing
 
         notification.actions?.forEach { action ->
             val label = action.title?.toString()?.lowercase().orEmpty()
             val intent = action.actionIntent ?: return@forEach
             when {
-                label.contains("pause") || label.contains("pausar") -> {
-                    playPause = intent
-                    inferredPlaying = true
-                }
-                label.contains("play") || label.contains("reproduz") || label.contains("tocar") -> {
-                    playPause = intent
-                    inferredPlaying = false
-                }
-                label.contains("prev") || label.contains("anterior") || label.contains("voltar") -> {
-                    prev = intent
-                }
-                label.contains("next") || label.contains("próxim") || label.contains("proxim") || label.contains("avanç") -> {
-                    next = intent
-                }
+                label.contains("pause") || label.contains("pausar") -> playPause = intent
+                label.contains("play") || label.contains("reproduz") || label.contains("tocar") -> playPause = intent
+                label.contains("prev") || label.contains("anterior") || label.contains("voltar") -> prev = intent
+                label.contains("next") || label.contains("próxim") || label.contains("proxim") || label.contains("avanç") -> next = intent
             }
         }
 
@@ -259,27 +303,32 @@ class CarNotificationListener : NotificationListenerService() {
 
         return NotificationMediaFallback(
             packageName = sbn.packageName,
-            title = title.ifBlank { artist },
-            artist = if (title.isBlank()) "" else artist,
+            title = parsed.title,
+            artist = parsed.artist,
             albumArt = art,
-            isPlaying = inferredPlaying,
+            isPlaying = parsed.isPlaying,
             playPauseIntent = playPause,
             prevIntent = prev,
             nextIntent = next,
-            contentIntent = notification.contentIntent
+            contentIntent = notification.contentIntent,
+            sourceLabel = parsed.sourceLabel
         )
     }
 
-    private fun recordIfInteresting(sbn: StatusBarNotification) {
+    private fun recordIfInteresting(sbn: StatusBarNotification, allLines: List<String>) {
         val pkg = sbn.packageName
         if (pkg == packageName) return
         val notification = sbn.notification ?: return
         val lower = pkg.lowercase()
+        val joined = allLines.joinToString(" • ")
         val isRelevant = pkg == LauncherSettings.MAPS_PACKAGE ||
             pkg == LauncherSettings.WAZE_PACKAGE ||
             pkg == NotificationBridge.preferredMusicPackage ||
             notification.category == Notification.CATEGORY_NAVIGATION ||
             notification.category == Notification.CATEGORY_TRANSPORT ||
+            sbn.isOngoing ||
+            RadioNotificationParser.isRadioText(joined) ||
+            RadioNotificationParser.isKnownOemMediaPackage(pkg) ||
             mediaKeywords.any { lower.contains(it) }
 
         if (!isRelevant) return
@@ -291,8 +340,8 @@ class CarNotificationListener : NotificationListenerService() {
                 packageName = pkg,
                 category = notification.category,
                 isOngoing = sbn.isOngoing,
-                title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
-                text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+                title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: allLines.firstOrNull(),
+                text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: allLines.drop(1).firstOrNull(),
                 subText = extras?.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString(),
                 bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
                 hasLargeIcon = notification.getLargeIcon() != null,

@@ -145,6 +145,7 @@ class UnifiedMediaRepository(
                         artist = it.artist,
                         albumArt = it.albumArt,
                         packageName = it.packageName,
+                        sourceLabel = it.sourceLabel,
                         isFromNotificationFallback = true
                     )
                 }
