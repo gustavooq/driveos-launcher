@@ -25,6 +25,7 @@ class VehicleProfileRepository(private val context: Context) {
         val BRAND_LOGO_PATH = stringPreferencesKey("brand_logo_path")
         val HIDE_DEFAULT_IMAGE = booleanPreferencesKey("hide_default_vehicle_image")
         val WELCOME_ENABLED = booleanPreferencesKey("welcome_enabled")
+        val VEHICLE_RETURN_DELAY_SEC = intPreferencesKey("vehicle_return_delay_sec")
         val DISPLACEMENT_LITERS = doublePreferencesKey("displacement_liters")
         val FUEL_TYPE = stringPreferencesKey("fuel_type")
         val FUEL_CALIBRATION_PCT = intPreferencesKey("fuel_calibration_pct")
@@ -111,6 +112,17 @@ class VehicleProfileRepository(private val context: Context) {
         }
     }
 
+    suspend fun setVehicleReturnDelaySeconds(seconds: Int) {
+        val safe = if (seconds in UnifiedVehicleProfile.ALLOWED_VEHICLE_RETURN_DELAYS_SECONDS) {
+            seconds
+        } else {
+            UnifiedVehicleProfile.DEFAULT_VEHICLE_RETURN_DELAY_SECONDS
+        }
+        context.driveOsVehicleDataStore.edit { prefs ->
+            prefs[Keys.VEHICLE_RETURN_DELAY_SEC] = safe
+        }
+    }
+
     suspend fun restoreProfile(profile: UnifiedVehicleProfile) {
         val clean = profile.sanitized()
         context.driveOsVehicleDataStore.edit { prefs ->
@@ -127,6 +139,7 @@ class VehicleProfileRepository(private val context: Context) {
             }
             prefs[Keys.HIDE_DEFAULT_IMAGE] = clean.hideDefaultVehicleImage
             prefs[Keys.WELCOME_ENABLED] = clean.welcomeEnabled
+            prefs[Keys.VEHICLE_RETURN_DELAY_SEC] = clean.vehicleReturnDelaySeconds
             prefs[Keys.DISPLACEMENT_LITERS] = clean.displacementLiters
             prefs[Keys.FUEL_TYPE] = clean.fuelType.name
             prefs[Keys.FUEL_CALIBRATION_PCT] = clean.fuelCalibrationPercent
@@ -145,6 +158,8 @@ class VehicleProfileRepository(private val context: Context) {
             brandLogoPath = prefs[Keys.BRAND_LOGO_PATH],
             hideDefaultVehicleImage = prefs[Keys.HIDE_DEFAULT_IMAGE] ?: false,
             welcomeEnabled = prefs[Keys.WELCOME_ENABLED] ?: true,
+            vehicleReturnDelaySeconds = prefs[Keys.VEHICLE_RETURN_DELAY_SEC]
+                ?: UnifiedVehicleProfile.DEFAULT_VEHICLE_RETURN_DELAY_SECONDS,
             displacementLiters = prefs[Keys.DISPLACEMENT_LITERS] ?: 1.6,
             fuelType = FuelType.fromName(prefs[Keys.FUEL_TYPE]),
             fuelCalibrationPercent = prefs[Keys.FUEL_CALIBRATION_PCT] ?: 100,

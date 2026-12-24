@@ -39,6 +39,10 @@ class SpeedometerTracker(private val context: Context) : TelemetrySource, Locati
     private val stateMachine = SpeedStateMachine()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    fun setVehicleReturnDelayMs(delayMs: Long) {
+        stateMachine.updateStopHoldMs(delayMs)
+    }
+
     private val _telemetry = MutableStateFlow(TelemetrySnapshot())
     override val telemetry: StateFlow<TelemetrySnapshot> = _telemetry.asStateFlow()
 

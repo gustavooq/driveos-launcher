@@ -73,4 +73,43 @@ class SpeedStateMachineTest {
         assertFalse(timeout.isSignalLostWhileMoving)
         assertTrue(timeout.showVehicleImage)
     }
+
+    @Test
+    fun configurableStopHoldDelay_supports3_10_30_and60Seconds() {
+        val options = listOf(3, 10, 30, 60)
+        for (seconds in options) {
+            val sm = SpeedStateMachine(stopHoldMs = seconds * 1_000L)
+            sm.onSpeedSample(rawSpeedKmh = 40, nowMs = 1_000L, source = SpeedSource.GPS)
+            val stopped = sm.onSpeedSample(rawSpeedKmh = 0, nowMs = 2_000L, source = SpeedSource.GPS)
+            assertFalse("Expected speedometer at stop start for ${seconds}s", stopped.showVehicleImage)
+
+            val justBefore = sm.onSpeedSample(
+                rawSpeedKmh = 0,
+                nowMs = 2_000L + (seconds * 1_000L) - 100L,
+                source = SpeedSource.GPS
+            )
+            assertFalse("Expected speedometer before ${seconds}s", justBefore.showVehicleImage)
+
+            val atLimit = sm.onSpeedSample(
+                rawSpeedKmh = 0,
+                nowMs = 2_000L + (seconds * 1_000L),
+                source = SpeedSource.GPS
+            )
+            assertTrue("Expected vehicle image at ${seconds}s", atLimit.showVehicleImage)
+        }
+    }
+
+    @Test
+    fun updateStopHoldMs_appliesLiveDuringStopAndOnTick() {
+        val sm = SpeedStateMachine(stopHoldMs = 60_000L)
+        sm.onSpeedSample(rawSpeedKmh = 35, nowMs = 1_000L, source = SpeedSource.GPS)
+        sm.onSpeedSample(rawSpeedKmh = 0, nowMs = 2_000L, source = SpeedSource.GPS)
+
+        sm.updateStopHoldMs(3_000L)
+        val before = sm.onTick(nowMs = 4_900L)
+        assertFalse(before.showVehicleImage)
+
+        val after = sm.onTick(nowMs = 5_100L)
+        assertTrue(after.showVehicleImage)
+    }
 }

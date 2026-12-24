@@ -587,6 +587,7 @@ class MainActivity : ComponentActivity() {
                                         onRemoveVehicleImage = viewModel::removeVehicleImage,
                                         onRestoreDefaultVehicleImage = viewModel::restoreDefaultVehicleImage,
                                         onWelcomeEnabledChange = viewModel::setWelcomeEnabled,
+                                        onVehicleReturnDelayChange = viewModel::setVehicleReturnDelaySeconds,
                                         onVehicleNameChange = viewModel::setVehicleName,
                                         onImportBrandLogo = viewModel::importBrandLogo,
                                         onRemoveBrandLogo = viewModel::removeBrandLogo,

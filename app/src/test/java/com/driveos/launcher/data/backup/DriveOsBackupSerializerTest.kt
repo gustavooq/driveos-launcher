@@ -75,6 +75,7 @@ class DriveOsBackupSerializerTest {
                 name = "Civic Touring",
                 hideDefaultVehicleImage = true,
                 welcomeEnabled = false,
+                vehicleReturnDelaySeconds = 30,
                 displacementLiters = 1.5,
                 fuelType = FuelType.ETHANOL_E100,
                 fuelCalibrationPercent = 104,
@@ -130,6 +131,7 @@ class DriveOsBackupSerializerTest {
         assertEquals(original.launcher.hiddenApps, parsed.launcher.hiddenApps)
 
         assertEquals(original.vehicle.name, parsed.vehicle.name)
+        assertEquals(original.vehicle.vehicleReturnDelaySeconds, parsed.vehicle.vehicleReturnDelaySeconds)
         assertEquals(original.vehicle.displacementLiters, parsed.vehicle.displacementLiters, 0.001)
         assertEquals(original.vehicle.fuelType, parsed.vehicle.fuelType)
         assertEquals(original.vehicle.coolantWarningC, parsed.vehicle.coolantWarningC)

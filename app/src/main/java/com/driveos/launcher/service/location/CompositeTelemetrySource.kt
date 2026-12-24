@@ -47,10 +47,17 @@ class CompositeTelemetrySource(
     )
 
     private val lock = Any()
+    private var stopHoldMs: Long = 5_000L
     private var obdStateMachine = SpeedStateMachine(
+        stopHoldMs = stopHoldMs,
         signalLostThresholdMs = maxOf(5_000L, obdFreshnessMs)
     )
     private var lastObdTimestampMs: Long? = null
+
+    fun setVehicleReturnDelayMs(delayMs: Long) = synchronized(lock) {
+        stopHoldMs = delayMs.coerceAtLeast(1_000L)
+        obdStateMachine.updateStopHoldMs(stopHoldMs)
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private var collectJob: Job? = null
@@ -114,6 +121,7 @@ class CompositeTelemetrySource(
             if (prevTs != null && obd.timestampMs < prevTs) {
                 // Recover immediately if NTP/GPS adjusts wall clock backward
                 obdStateMachine = SpeedStateMachine(
+                    stopHoldMs = stopHoldMs,
                     signalLostThresholdMs = maxOf(5_000L, obdFreshnessMs)
                 )
                 lastObdTimestampMs = null

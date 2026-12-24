@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -281,6 +282,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             effectiveNativeGpsEnabled.collect { enabled ->
                 settingsRepo.syncNativeGpsFavoriteSlot(enabled)
             }
+        }
+        // Sync configurable delay before returning from speedometer to vehicle image
+        viewModelScope.launch {
+            vehicleProfile
+                .map { it.vehicleReturnDelaySeconds }
+                .distinctUntilChanged()
+                .collect { seconds ->
+                    val delayMs = seconds * 1_000L
+                    speedometer.setVehicleReturnDelayMs(delayMs)
+                    compositeTelemetry.setVehicleReturnDelayMs(delayMs)
+                }
         }
         // Activate OBD foreground monitoring live when user upgrades to PRO
         viewModelScope.launch {
@@ -634,6 +646,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // Unified Vehicle Profile — Visual
     fun setWelcomeEnabled(enabled: Boolean) {
         viewModelScope.launch { vehicleProfileRepo.updateVisual(welcomeEnabled = enabled) }
+    }
+
+    fun setVehicleReturnDelaySeconds(seconds: Int) {
+        viewModelScope.launch { vehicleProfileRepo.setVehicleReturnDelaySeconds(seconds) }
     }
 
     fun setVehicleName(name: String) {

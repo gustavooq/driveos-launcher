@@ -6,10 +6,16 @@ import com.driveos.core.telemetry.TelemetrySnapshot
 class SpeedStateMachine(
     private val moveThresholdKmh: Int = 8,
     private val stopThresholdKmh: Int = 3,
-    private val stopHoldMs: Long = 5_000L,
+    stopHoldMs: Long = 5_000L,
     private val signalLostThresholdMs: Long = 5_000L,
     private val signalLostReturnToVehicleMs: Long = 30_000L
 ) {
+    @Volatile
+    private var stopHoldMs: Long = stopHoldMs.coerceAtLeast(1_000L)
+
+    fun updateStopHoldMs(newStopHoldMs: Long) {
+        stopHoldMs = newStopHoldMs.coerceAtLeast(1_000L)
+    }
     private var isMoving: Boolean = false
     private var hasEverHadSignal: Boolean = false
     private var lastFixMs: Long? = null
@@ -68,6 +74,11 @@ class SpeedStateMachine(
 
         val elapsedSinceFix = nowMs - lastFix
         if (elapsedSinceFix <= signalLostThresholdMs) {
+            val stopStart = belowStopSinceMs
+            if (isMoving && stopStart != null && nowMs - stopStart >= stopHoldMs) {
+                isMoving = false
+                belowStopSinceMs = null
+            }
             return TelemetrySnapshot(
                 speedKmh = lastSpeedKmh,
                 source = lastSource,

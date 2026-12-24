@@ -232,6 +232,7 @@ object DriveOsBackupSerializer {
         put("name", v.name)
         put("hideDefaultVehicleImage", v.hideDefaultVehicleImage)
         put("welcomeEnabled", v.welcomeEnabled)
+        put("vehicleReturnDelaySeconds", v.vehicleReturnDelaySeconds)
         put("displacementLiters", v.displacementLiters)
         put("fuelType", v.fuelType.name)
         put("fuelCalibrationPercent", v.fuelCalibrationPercent)
@@ -248,6 +249,10 @@ object DriveOsBackupSerializer {
         brandLogoPath = null,
         hideDefaultVehicleImage = obj.optBoolean("hideDefaultVehicleImage", false),
         welcomeEnabled = obj.optBoolean("welcomeEnabled", true),
+        vehicleReturnDelaySeconds = obj.optInt(
+            "vehicleReturnDelaySeconds",
+            UnifiedVehicleProfile.DEFAULT_VEHICLE_RETURN_DELAY_SECONDS
+        ),
         displacementLiters = obj.optDouble("displacementLiters", 1.6),
         fuelType = FuelType.fromName(obj.optString("fuelType", FuelType.GASOLINE_E27.name)),
         fuelCalibrationPercent = obj.optInt("fuelCalibrationPercent", 100),

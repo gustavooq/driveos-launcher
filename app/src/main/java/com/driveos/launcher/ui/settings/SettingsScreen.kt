@@ -198,6 +198,7 @@ fun SettingsScreen(
     onRemoveVehicleImage: () -> Unit,
     onRestoreDefaultVehicleImage: () -> Unit,
     onWelcomeEnabledChange: (Boolean) -> Unit,
+    onVehicleReturnDelayChange: (Int) -> Unit,
     onVehicleNameChange: (String) -> Unit,
     onImportBrandLogo: (Uri) -> Unit,
     onRemoveBrandLogo: () -> Unit,
@@ -709,6 +710,7 @@ fun SettingsScreen(
                             onRemoveVehicleImage = onRemoveVehicleImage,
                             onRestoreDefaultVehicleImage = onRestoreDefaultVehicleImage,
                             onWelcomeEnabledChange = onWelcomeEnabledChange,
+                            onVehicleReturnDelayChange = onVehicleReturnDelayChange,
                             onVehicleNameChange = onVehicleNameChange,
                             onImportBrandLogoClick = { brandLogoPicker.launch(arrayOf("image/png", "image/*")) },
                             onRemoveBrandLogo = onRemoveBrandLogo
@@ -1586,6 +1588,7 @@ private fun VehicleSection(
     onRemoveVehicleImage: () -> Unit,
     onRestoreDefaultVehicleImage: () -> Unit,
     onWelcomeEnabledChange: (Boolean) -> Unit,
+    onVehicleReturnDelayChange: (Int) -> Unit,
     onVehicleNameChange: (String) -> Unit,
     onImportBrandLogoClick: () -> Unit,
     onRemoveBrandLogo: () -> Unit
@@ -1719,6 +1722,21 @@ private fun VehicleSection(
                         colors = switchColors
                     )
                 }
+            }
+
+            HorizontalDivider(color = palette.border, thickness = 0.5.dp)
+
+            OemSettingRow(
+                title = "Tempo para voltar ao veículo",
+                subtitle = "Tempo parado até o velocímetro voltar para a foto do carro.",
+                showDivider = false
+            ) {
+                OemSegmentedControl(
+                    options = UnifiedVehicleProfile.ALLOWED_VEHICLE_RETURN_DELAYS_SECONDS,
+                    selected = vehicleProfile.vehicleReturnDelaySeconds,
+                    labelProvider = { "${it}s" },
+                    onSelect = onVehicleReturnDelayChange
+                )
             }
         }
     }

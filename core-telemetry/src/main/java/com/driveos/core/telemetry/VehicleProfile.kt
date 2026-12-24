@@ -37,6 +37,7 @@ data class UnifiedVehicleProfile(
     val brandLogoPath: String? = null,
     val hideDefaultVehicleImage: Boolean = false,
     val welcomeEnabled: Boolean = true,
+    val vehicleReturnDelaySeconds: Int = DEFAULT_VEHICLE_RETURN_DELAY_SECONDS,
     val displacementLiters: Double = DEFAULT_DISPLACEMENT_LITERS,
     val fuelType: FuelType = FuelType.GASOLINE_E27,
     val fuelCalibrationPercent: Int = 100,
@@ -61,8 +62,14 @@ data class UnifiedVehicleProfile(
         } else {
             DEFAULT_VOLUMETRIC_EFFICIENCY
         }
+        val safeReturnDelay = if (vehicleReturnDelaySeconds in ALLOWED_VEHICLE_RETURN_DELAYS_SECONDS) {
+            vehicleReturnDelaySeconds
+        } else {
+            DEFAULT_VEHICLE_RETURN_DELAY_SECONDS
+        }
         return copy(
             name = name.trim().ifBlank { DEFAULT_NAME },
+            vehicleReturnDelaySeconds = safeReturnDelay,
             displacementLiters = safeDisplacement,
             fuelCalibrationPercent = fuelCalibrationPercent.coerceIn(50, 150),
             volumetricEfficiency = safeVolumetricEfficiency,
@@ -77,5 +84,7 @@ data class UnifiedVehicleProfile(
         const val DEFAULT_NAME = "Meu Carro"
         const val DEFAULT_DISPLACEMENT_LITERS = 1.6
         const val DEFAULT_VOLUMETRIC_EFFICIENCY = 0.82
+        const val DEFAULT_VEHICLE_RETURN_DELAY_SECONDS = 10
+        val ALLOWED_VEHICLE_RETURN_DELAYS_SECONDS = listOf(3, 10, 30, 60)
     }
 }
