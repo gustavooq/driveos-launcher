@@ -112,6 +112,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     val obdHomeTelemetry: StateFlow<ObdHomeTelemetry> = obdCoordinator.obdHomeTelemetry
     val gpsHomeTelemetry: StateFlow<GpsHomeTelemetry> = gpsCoordinator.gpsTelemetry
+    val showObdOnHome: StateFlow<Boolean> = driveOsApp.obdSettingsRepository.settingsFlow
+        .map { it.showObdOnHome }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = true
+        )
 
     val homeThemeData: StateFlow<HomeThemeData> = combine(
         obdHomeTelemetry,

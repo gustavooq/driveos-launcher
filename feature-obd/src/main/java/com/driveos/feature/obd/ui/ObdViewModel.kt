@@ -272,6 +272,10 @@ class ObdViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsRepo.setSpeedSourcePreference(preference) }
     }
 
+    fun setShowObdOnHome(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setShowObdOnHome(enabled) }
+    }
+
     fun setAutoReconnect(enabled: Boolean) {
         viewModelScope.launch { settingsRepo.setAutoReconnect(enabled) }
     }

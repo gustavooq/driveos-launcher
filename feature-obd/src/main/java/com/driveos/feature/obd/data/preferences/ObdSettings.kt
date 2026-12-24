@@ -8,6 +8,7 @@ import com.driveos.feature.obd.obd.model.ObdPidId
 import com.driveos.feature.obd.obd.model.SimulatorScenario
 
 data class ObdSettings(
+    val showObdOnHome: Boolean = true,
     val layoutPreset: DashboardLayoutPreset = DashboardLayoutPreset.CLUSTER,
     val clusterSlots: List<ObdPidId> = DEFAULT_CLUSTER_SLOTS,
     val techGridSlots: List<ObdPidId> = DEFAULT_TECH_GRID_SLOTS,

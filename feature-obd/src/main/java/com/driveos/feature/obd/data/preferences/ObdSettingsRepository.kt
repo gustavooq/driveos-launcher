@@ -24,6 +24,7 @@ private val Context.obdDataStore: DataStore<Preferences> by preferencesDataStore
 class ObdSettingsRepository(private val context: Context) {
 
     private object Keys {
+        val SHOW_OBD_ON_HOME = booleanPreferencesKey("show_obd_on_home")
         val LAYOUT_PRESET = stringPreferencesKey("layout_preset")
         val CLUSTER_SLOTS = stringPreferencesKey("cluster_slots")
         val TECH_SLOTS = stringPreferencesKey("tech_slots")
@@ -72,6 +73,7 @@ class ObdSettingsRepository(private val context: Context) {
         )
 
         ObdSettings(
+            showObdOnHome = prefs[Keys.SHOW_OBD_ON_HOME] ?: true,
             layoutPreset = layoutPreset,
             clusterSlots = decodeSlots(prefs[Keys.CLUSTER_SLOTS], ObdSettings.DEFAULT_CLUSTER_SLOTS),
             techGridSlots = decodeSlots(prefs[Keys.TECH_SLOTS], ObdSettings.DEFAULT_TECH_GRID_SLOTS),
@@ -88,6 +90,10 @@ class ObdSettingsRepository(private val context: Context) {
             speedSourcePreference = speedSourcePreference,
             savedTripSnapshot = tripSnapshot
         )
+    }
+
+    suspend fun setShowObdOnHome(enabled: Boolean) {
+        context.obdDataStore.edit { it[Keys.SHOW_OBD_ON_HOME] = enabled }
     }
 
     suspend fun setLayoutPreset(preset: DashboardLayoutPreset) {

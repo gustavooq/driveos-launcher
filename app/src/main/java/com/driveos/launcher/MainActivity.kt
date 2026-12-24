@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
             val vehicleProfile by viewModel.vehicleProfile.collectAsStateWithLifecycle()
             val obdHomeTelemetry by viewModel.obdHomeTelemetry.collectAsStateWithLifecycle()
             val gpsHomeTelemetry by viewModel.gpsHomeTelemetry.collectAsStateWithLifecycle()
+            val showObdOnHome by viewModel.showObdOnHome.collectAsStateWithLifecycle()
             val gpsSettings by viewModel.gpsCoordinator.settings.collectAsStateWithLifecycle()
             val homeThemeData by viewModel.homeThemeData.collectAsStateWithLifecycle()
             val navigationState by viewModel.navigationState.collectAsStateWithLifecycle()
@@ -237,9 +238,15 @@ class MainActivity : ComponentActivity() {
 
             var currentRoute by remember { mutableStateOf<ScreenRoute>(ScreenRoute.Home) }
             var settingsReturnRoute by remember { mutableStateOf<ScreenRoute>(ScreenRoute.Home) }
-            val pagerState = rememberPagerState(initialPage = HOME_DASHBOARD_PAGE, pageCount = { HOME_PAGE_COUNT })
+            val homePageCount = if (showObdOnHome) HOME_PAGE_COUNT else 2
+            val homeDashboardPage = if (showObdOnHome) HOME_DASHBOARD_PAGE else 0
+            val pagerState = rememberPagerState(initialPage = homeDashboardPage, pageCount = { homePageCount })
             var pendingHomePage by remember { mutableStateOf<Int?>(null) }
             var requestedObdTab by remember { mutableStateOf<ObdSubTab?>(null) }
+
+            LaunchedEffect(showObdOnHome) {
+                pagerState.scrollToPage(homeDashboardPage)
+            }
 
             val openSettings: (SettingsTab, ScreenRoute) -> Unit = { tab, returnTo ->
                 settingsReturnRoute = returnTo
@@ -248,9 +255,13 @@ class MainActivity : ComponentActivity() {
 
             val navigateToObd: (ObdSubTab) -> Unit = { subTab ->
                 splashDismissed = true
-                requestedObdTab = subTab
-                pendingHomePage = HOME_OBD_PAGE
-                currentRoute = ScreenRoute.Home
+                if (showObdOnHome) {
+                    requestedObdTab = subTab
+                    pendingHomePage = HOME_OBD_PAGE
+                    currentRoute = ScreenRoute.Home
+                } else {
+                    openSettings(SettingsTab.OBD, ScreenRoute.Home)
+                }
             }
 
             LaunchedEffect(incomingDeepLink, settings.onboardingCompleted) {
@@ -259,7 +270,7 @@ class MainActivity : ComponentActivity() {
                 splashDismissed = true
                 when (target) {
                     DriveOsDeepLink.HOME -> {
-                        pendingHomePage = HOME_DASHBOARD_PAGE
+                        pendingHomePage = homeDashboardPage
                         currentRoute = ScreenRoute.Home
                     }
                     DriveOsDeepLink.OBD_DASHBOARD -> navigateToObd(ObdSubTab.DASHBOARD)
@@ -468,7 +479,8 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onOpenNativeGps = {
                                             currentRoute = ScreenRoute.Gps
-                                        }
+                                        },
+                                        showObdPage = showObdOnHome
                                     )
 
                                     ScreenRoute.Gps -> GpsFullscreenScreen(

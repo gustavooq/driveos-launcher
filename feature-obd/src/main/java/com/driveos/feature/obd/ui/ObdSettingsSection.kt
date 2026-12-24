@@ -144,6 +144,30 @@ fun ObdSettingsSection(
             }
         }
 
+        // 0. Exibição na Tela Inicial
+        OemCard(contentPadding = PaddingValues(16.dp)) {
+            OemSectionTitle(
+                title = "OBD-II na Tela Inicial",
+                subtitle = "Controla se a página dedicada do OBD-II aparece ao deslizar para a esquerda na Home."
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OemSettingRow(
+                title = "Mostrar OBD-II na Tela Inicial",
+                subtitle = if (settings.showObdOnHome) {
+                    "Ativo — 3 telas na Home (OBD-II, Painel e Favoritos)."
+                } else {
+                    "Oculto — 2 telas na Home (Painel e Favoritos)."
+                },
+                showDivider = false,
+                trailing = {
+                    ObdSwitch(
+                        checked = settings.showObdOnHome,
+                        onCheckedChange = viewModel::setShowObdOnHome
+                    )
+                }
+            )
+        }
+
         // 1. Velocidade na Home (Speed Source selector)
         OemCard(contentPadding = PaddingValues(16.dp)) {
             OemSectionTitle(

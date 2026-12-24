@@ -69,15 +69,18 @@ fun HomePagerScreen(
     onVolumeUp: () -> Unit = {},
     nativeGpsEnabled: Boolean = false,
     nativeMapContent: (@Composable (isActive: Boolean, onCycleCardMode: () -> Unit, onExpandFullscreen: () -> Unit) -> Unit)? = null,
-    onOpenNativeGps: () -> Unit = {}
+    onOpenNativeGps: () -> Unit = {},
+    showObdPage: Boolean = true
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
     val scope = rememberCoroutineScope()
+    val pageCount = if (showObdPage) HOME_PAGE_COUNT else 2
+    val dashboardPageIndex = if (showObdPage) DASHBOARD_PAGE_INDEX else 0
 
     BackHandler {
-        if (pagerState.currentPage != DASHBOARD_PAGE_INDEX) {
-            scope.launch { pagerState.animateScrollToPage(DASHBOARD_PAGE_INDEX) }
+        if (pagerState.currentPage != dashboardPageIndex) {
+            scope.launch { pagerState.animateScrollToPage(dashboardPageIndex) }
         }
     }
 
@@ -92,9 +95,8 @@ fun HomePagerScreen(
                 .weight(1f)
                 .fillMaxWidth()
         ) { page ->
-            when (page) {
-                0 -> obdPageContent(pagerState.currentPage == 0)
-                1 -> DashboardPage(
+            val renderDashboard: @Composable () -> Unit = {
+                DashboardPage(
                     settings = settings,
                     homeThemeData = homeThemeData,
                     navigationState = navigationState,
@@ -115,11 +117,13 @@ fun HomePagerScreen(
                     onToggleMute = onToggleMute,
                     onVolumeUp = onVolumeUp,
                     nativeGpsEnabled = nativeGpsEnabled,
-                    isMapSurfaceActive = pagerState.currentPage == DASHBOARD_PAGE_INDEX,
+                    isMapSurfaceActive = pagerState.currentPage == dashboardPageIndex,
                     nativeMapContent = nativeMapContent,
                     onExpandNativeGps = onOpenNativeGps
                 )
-                else -> FavoritesPage(
+            }
+            val renderFavorites: @Composable () -> Unit = {
+                FavoritesPage(
                     systemStatus = systemStatus,
                     useOemIcons = settings.useOemIcons,
                     hasMissingPermission = hasMissingPermission,
@@ -135,6 +139,19 @@ fun HomePagerScreen(
                     onOpenSettings = onOpenSettings
                 )
             }
+
+            if (showObdPage) {
+                when (page) {
+                    0 -> obdPageContent(pagerState.currentPage == 0)
+                    1 -> renderDashboard()
+                    else -> renderFavorites()
+                }
+            } else {
+                when (page) {
+                    0 -> renderDashboard()
+                    else -> renderFavorites()
+                }
+            }
         }
 
         Row(
@@ -144,7 +161,7 @@ fun HomePagerScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            repeat(HOME_PAGE_COUNT) { index ->
+            repeat(pageCount) { index ->
                 val active = pagerState.currentPage == index
                 Box(
                     modifier = Modifier
