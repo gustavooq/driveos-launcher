@@ -12,6 +12,7 @@ import com.driveos.core.telemetry.GpsPerformanceProfile
 import com.driveos.core.telemetry.RadarSoundMode
 import com.driveos.feature.gps.domain.radar.RadarImportMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.gpsDataStore: DataStore<Preferences> by preferencesDataStore(name = "driveos_gps_prefs")
@@ -64,6 +65,30 @@ class GpsSettingsRepository(private val context: Context) {
             importedRadarCount = prefs[Keys.IMPORTED_RADAR_COUNT] ?: 0,
             osmFallbackMirrorUrl = prefs[Keys.OSM_FALLBACK_MIRROR_URL].orEmpty()
         )
+    }
+
+    suspend fun getSettings(): GpsSettings = settingsFlow.first()
+
+    suspend fun restoreSettings(restored: GpsSettings) {
+        val safeDist = if (restored.radarAlertDistanceMeters in GpsSettings.ALLOWED_ALERT_DISTANCES) {
+            restored.radarAlertDistanceMeters
+        } else {
+            500
+        }
+        val safeCache = if (restored.offlineCacheMaxMb in GpsSettings.ALLOWED_CACHE_LIMITS_MB) {
+            restored.offlineCacheMaxMb
+        } else {
+            150
+        }
+        context.gpsDataStore.edit { prefs ->
+            prefs[Keys.NATIVE_GPS_ENABLED] = restored.nativeGpsEnabled
+            prefs[Keys.PERFORMANCE_PROFILE] = restored.performanceProfile.id
+            prefs[Keys.RADAR_ALERT_DISTANCE_METERS] = safeDist
+            prefs[Keys.RADAR_SOUND_MODE] = restored.radarSoundMode.id
+            prefs[Keys.OFFLINE_CACHE_MAX_MB] = safeCache
+            prefs[Keys.RADAR_IMPORT_MODE] = restored.radarImportMode.id
+            prefs[Keys.OSM_FALLBACK_MIRROR_URL] = restored.osmFallbackMirrorUrl.trim()
+        }
     }
 
     suspend fun setNativeGpsEnabled(enabled: Boolean) {

@@ -62,8 +62,12 @@ object WakeAutoPlayDecider {
         autoPlayEnabled: Boolean,
         hasValidCache: Boolean,
         externalMediaPlaying: Boolean,
-        wakeAlreadyInFlight: Boolean = false
-    ): Boolean = autoPlayEnabled && hasValidCache && !externalMediaPlaying && !wakeAlreadyInFlight
+        wakeAlreadyInFlight: Boolean = false,
+        hasAudioPermission: Boolean = false
+    ): Boolean = autoPlayEnabled &&
+        (hasValidCache || hasAudioPermission) &&
+        !externalMediaPlaying &&
+        !wakeAlreadyInFlight
 }
 
 class WakeAutoPlayGuard(

@@ -1,5 +1,6 @@
 package com.driveos.launcher.ui.settings
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Dashboard
@@ -47,13 +49,17 @@ import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
@@ -89,6 +95,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -123,6 +130,12 @@ import kotlinx.coroutines.withContext
 import com.driveos.feature.obd.service.PermissionSummary
 import com.driveos.feature.obd.ui.ObdSettingsSection
 import com.driveos.launcher.R
+import com.driveos.launcher.data.backup.DriveOsBackupManager
+import com.driveos.launcher.data.license.LicenseActivationResult
+import com.driveos.launcher.data.license.LicenseState
+import com.driveos.launcher.data.license.PRO_PURCHASE_WHATSAPP_DISPLAY
+import com.driveos.launcher.data.license.PRO_PURCHASE_WHATSAPP_URL
+import com.driveos.launcher.data.license.QrCodeBitmapGenerator
 import com.driveos.launcher.data.model.AppInfo
 import com.driveos.launcher.data.model.ClockAlignment
 import com.driveos.launcher.data.model.ClockFormat
@@ -214,7 +227,14 @@ fun SettingsScreen(
     onSendBugReportEmail: () -> Boolean,
     onCopyText: (label: String, text: String, toastMessage: String) -> Unit,
     onClearDiagnostics: () -> Unit,
-    gpsCoordinator: GpsFeatureCoordinator
+    gpsCoordinator: GpsFeatureCoordinator,
+    licenseState: LicenseState,
+    onActivateLicense: (String, (LicenseActivationResult) -> Unit) -> Unit,
+    onDeactivateLicense: () -> Unit,
+    onExportBackupToUri: (Uri, (Result<String>) -> Unit) -> Unit,
+    onImportBackupFromUri: (Uri, (Result<String>) -> Unit) -> Unit,
+    onExportBackupToDefault: ((Result<String>) -> Unit) -> Unit,
+    onImportBackupFromDefault: ((Result<String>) -> Unit) -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
@@ -233,9 +253,15 @@ fun SettingsScreen(
     var showDiagnosticsSheet by remember { mutableStateOf(false) }
     var showBugFallbackSheet by remember { mutableStateOf(false) }
     var showPixSupportSheet by remember { mutableStateOf(false) }
+    var showLicenseSheet by remember { mutableStateOf(false) }
+    var showBackupSheet by remember { mutableStateOf(false) }
+    var backupBusy by remember { mutableStateOf(false) }
+    var backupStatusMessage by remember { mutableStateOf<String?>(null) }
 
     BackHandler {
         when {
+            showLicenseSheet -> showLicenseSheet = false
+            showBackupSheet -> showBackupSheet = false
             showBugFallbackSheet -> showBugFallbackSheet = false
             showChangelogSheet -> showChangelogSheet = false
             showPixSupportSheet -> showPixSupportSheet = false
@@ -290,6 +316,38 @@ fun SettingsScreen(
     val fallbackCoverPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) onImportFallbackCover(uri) }
+
+    val backupExportPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) {
+            backupBusy = true
+            backupStatusMessage = "Exportando backup..."
+            onExportBackupToUri(uri) { result ->
+                backupBusy = false
+                backupStatusMessage = result.fold(
+                    onSuccess = { it },
+                    onFailure = { it.message ?: "Não foi possível exportar o backup." }
+                )
+            }
+        }
+    }
+
+    val backupImportPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            backupBusy = true
+            backupStatusMessage = "Restaurando backup..."
+            onImportBackupFromUri(uri) { result ->
+                backupBusy = false
+                backupStatusMessage = result.fold(
+                    onSuccess = { it },
+                    onFailure = { it.message ?: "Não foi possível restaurar o backup." }
+                )
+            }
+        }
+    }
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -380,6 +438,7 @@ fun SettingsScreen(
                             icon = icon,
                             selected = isSelected,
                             showDot = tab == SettingsTab.PERMISSIONS && permissions.hasAnyMissing,
+                            showProBadge = tab == SettingsTab.OBD && !licenseState.isPro,
                             onClick = {
                                 selectedTab = tab
                                 editingOemTheme = false
@@ -511,7 +570,9 @@ fun SettingsScreen(
                                 }
                             }
                         },
-                        onOpenChangelog = { showChangelogSheet = true }
+                        onOpenChangelog = { showChangelogSheet = true },
+                        licenseState = licenseState,
+                        onOpenLicense = { showLicenseSheet = true }
                     )
                 } else if (selectedTab == SettingsTab.THEMES && editingOemTheme) {
                     SubScreenHeader(
@@ -551,25 +612,58 @@ fun SettingsScreen(
                             onRequestAudioPermission = onRequestAudioPermission
                         )
 
-                        SettingsTab.OBD -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            ObdSettingsSection(
-                                onRequestBluetoothPermission = onRequestBluetoothPermission,
-                                onRequestNotificationPermission = onRequestNotificationPermission,
-                                onFeedback = onObdFeedback
-                            )
-                            VehicleMechanicalProfileCard(
-                                vehicleProfile = vehicleProfile,
-                                onUpdateVehicleMechanical = onUpdateVehicleMechanical
+                        SettingsTab.OBD -> if (licenseState.isPro) {
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                ObdSettingsSection(
+                                    onRequestBluetoothPermission = onRequestBluetoothPermission,
+                                    onRequestNotificationPermission = onRequestNotificationPermission,
+                                    onFeedback = onObdFeedback
+                                )
+                                VehicleMechanicalProfileCard(
+                                    vehicleProfile = vehicleProfile,
+                                    onUpdateVehicleMechanical = onUpdateVehicleMechanical
+                                )
+                            }
+                        } else {
+                            ProFeatureGateCard(
+                                title = "OBD-II Completo",
+                                subtitle = "Monitore seu motor em tempo real diretamente no painel da multimídia.",
+                                highlights = listOf(
+                                    "Tela dedicada de OBD-II na Home com layouts personalizáveis",
+                                    "Alertas inteligentes em segundo plano (temperatura, bateria e RPM)",
+                                    "Leitura e limpeza de códigos de falha (DTC) + calibração do motor"
+                                ),
+                                onActivateClick = { showLicenseSheet = true }
                             )
                         }
 
-                        SettingsTab.GPS -> GpsSettingsSection(
-                            coordinator = gpsCoordinator,
-                            onRequestImportTxt = {
-                                radarTxtPicker.launch(arrayOf("text/plain", "text/*", "application/octet-stream"))
-                            },
-                            onShowMessage = onObdFeedback,
-                            migratedNavigationContent = {
+                        SettingsTab.GPS -> if (licenseState.isPro) {
+                            GpsSettingsSection(
+                                coordinator = gpsCoordinator,
+                                onRequestImportTxt = {
+                                    radarTxtPicker.launch(arrayOf("text/plain", "text/*", "application/octet-stream"))
+                                },
+                                onShowMessage = onObdFeedback,
+                                migratedNavigationContent = {
+                                    NavigationShortcutsCard(
+                                        settings = settings,
+                                        hasDndAccess = hasDndAccess,
+                                        isFetchingHomeLocation = isFetchingHomeLocation,
+                                        isFetchingWorkLocation = isFetchingWorkLocation,
+                                        homeSavedFeedback = homeSavedFeedback,
+                                        workSavedFeedback = workSavedFeedback,
+                                        onDefaultNavChange = onDefaultNavChange,
+                                        onSaveHomeAddress = onSaveHomeAddress,
+                                        onSaveWorkAddress = onSaveWorkAddress,
+                                        onUseCurrentLocationHome = onUseCurrentLocationHome,
+                                        onUseCurrentLocationWork = onUseCurrentLocationWork,
+                                        onDrivingModeBlockPopupsChange = onDrivingModeBlockPopupsChange,
+                                        onOpenMapsNotificationSettings = onOpenMapsNotificationSettings
+                                    )
+                                }
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 NavigationShortcutsCard(
                                     settings = settings,
                                     hasDndAccess = hasDndAccess,
@@ -585,8 +679,18 @@ fun SettingsScreen(
                                     onDrivingModeBlockPopupsChange = onDrivingModeBlockPopupsChange,
                                     onOpenMapsNotificationSettings = onOpenMapsNotificationSettings
                                 )
+                                ProFeatureGateCard(
+                                    title = "GPS Nativo & Radares",
+                                    subtitle = "Mapa monocromático direto na tela inicial e avisos de radares configuráveis.",
+                                    highlights = listOf(
+                                        "Mapa monocromático integrado na Home e em tela cheia",
+                                        "Base embarcada de radares + atualização online e importação MapaRadar",
+                                        "Alertas visuais e sonoros configuráveis por distância e velocidade"
+                                    ),
+                                    onActivateClick = { showLicenseSheet = true }
+                                )
                             }
-                        )
+                        }
 
                         SettingsTab.APPEARANCE -> AppearanceSection(
                             settings = settings,
@@ -618,8 +722,17 @@ fun SettingsScreen(
                         )
 
                         SettingsTab.INFO -> InfoSection(
+                            isPro = licenseState.isPro,
                             onOpenQuickGuide = { showQuickGuide = true },
                             onOpenUpdates = { showUpdatesSubScreen = true },
+                            onOpenBackup = {
+                                if (licenseState.isPro) {
+                                    backupStatusMessage = null
+                                    showBackupSheet = true
+                                } else {
+                                    showLicenseSheet = true
+                                }
+                            },
                             onOpenPermissionsTab = { selectedTab = SettingsTab.PERMISSIONS },
                             onOpenPixSupport = { showPixSupportSheet = true },
                             onSendBugReportEmail = {
@@ -689,6 +802,78 @@ fun SettingsScreen(
                 onDismiss = { showBugFallbackSheet = false }
             )
         }
+
+        if (showLicenseSheet) {
+            LicenseSheet(
+                licenseState = licenseState,
+                onActivateKey = onActivateLicense,
+                onDeactivate = onDeactivateLicense,
+                onCopyPurchaseLink = {
+                    onCopyText("WhatsApp PRO", PRO_PURCHASE_WHATSAPP_URL, "Link do WhatsApp copiado ✓")
+                },
+                onDismiss = { showLicenseSheet = false }
+            )
+        }
+
+        if (showBackupSheet) {
+            BackupRestoreSheet(
+                isBusy = backupBusy,
+                statusMessage = backupStatusMessage,
+                onExportWithPicker = {
+                    try {
+                        backupExportPicker.launch(DriveOsBackupManager.DEFAULT_FILE_NAME)
+                    } catch (_: ActivityNotFoundException) {
+                        backupBusy = true
+                        backupStatusMessage = "Seletor indisponível. Salvando em Download/DriveOS..."
+                        onExportBackupToDefault { result ->
+                            backupBusy = false
+                            backupStatusMessage = result.fold(
+                                onSuccess = { it },
+                                onFailure = { it.message ?: "Erro ao salvar backup." }
+                            )
+                        }
+                    }
+                },
+                onImportWithPicker = {
+                    try {
+                        backupImportPicker.launch(arrayOf("*/*"))
+                    } catch (_: ActivityNotFoundException) {
+                        backupBusy = true
+                        backupStatusMessage = "Seletor indisponível. Lendo de Download/DriveOS..."
+                        onImportBackupFromDefault { result ->
+                            backupBusy = false
+                            backupStatusMessage = result.fold(
+                                onSuccess = { it },
+                                onFailure = { it.message ?: "Erro ao restaurar backup." }
+                            )
+                        }
+                    }
+                },
+                onExportDefaultFolder = {
+                    backupBusy = true
+                    backupStatusMessage = "Salvando em Download/DriveOS..."
+                    onExportBackupToDefault { result ->
+                        backupBusy = false
+                        backupStatusMessage = result.fold(
+                            onSuccess = { it },
+                            onFailure = { it.message ?: "Erro ao salvar backup." }
+                        )
+                    }
+                },
+                onImportDefaultFolder = {
+                    backupBusy = true
+                    backupStatusMessage = "Restaurando de Download/DriveOS..."
+                    onImportBackupFromDefault { result ->
+                        backupBusy = false
+                        backupStatusMessage = result.fold(
+                            onSuccess = { it },
+                            onFailure = { it.message ?: "Erro ao restaurar backup." }
+                        )
+                    }
+                },
+                onDismiss = { showBackupSheet = false }
+            )
+        }
     }
 }
 
@@ -738,6 +923,7 @@ private fun SidebarNavItem(
     icon: ImageVector,
     selected: Boolean,
     showDot: Boolean,
+    showProBadge: Boolean = false,
     onClick: () -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
@@ -781,7 +967,11 @@ private fun SidebarNavItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (showProBadge) {
+                ProPillBadge(label = "PRO")
+            }
             if (showDot) {
+                Spacer(modifier = Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
                         .size(8.dp)
@@ -2088,8 +2278,10 @@ private fun OemThemeConfigSection(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun InfoSection(
+    isPro: Boolean,
     onOpenQuickGuide: () -> Unit,
     onOpenUpdates: () -> Unit,
+    onOpenBackup: () -> Unit,
     onOpenPermissionsTab: () -> Unit,
     onOpenPixSupport: () -> Unit,
     onSendBugReportEmail: () -> Unit,
@@ -2176,6 +2368,60 @@ private fun InfoSection(
                     )
                     Text(
                         text = "Buscar atualizações, ver novidades e versão do app.",
+                        color = palette.textSecondary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = palette.textTertiary
+            )
+        }
+    }
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    // Backup & Restore (PRO)
+    OemCard(
+        onClick = onOpenBackup,
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Backup,
+                    contentDescription = null,
+                    tint = theme.accent,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(modifier = Modifier.width(14.dp))
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Backup e Restauração",
+                            color = palette.textPrimary,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
+                        if (!isPro) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            ProPillBadge(label = "PRO")
+                        }
+                    }
+                    Text(
+                        text = "Exporte ou restaure favoritos, cards, OBD-II, GPS e foto do carro.",
                         color = palette.textSecondary,
                         fontFamily = theme.uiFont,
                         fontSize = 13.sp
@@ -2512,7 +2758,9 @@ private fun UpdatesSubScreen(
     downloadProgress: Float,
     onCheckUpdates: () -> Unit,
     onDownloadUpdate: (AppReleaseInfo) -> Unit,
-    onOpenChangelog: () -> Unit
+    onOpenChangelog: () -> Unit,
+    licenseState: LicenseState,
+    onOpenLicense: () -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
@@ -2680,9 +2928,9 @@ private fun UpdatesSubScreen(
             }
         }
 
-        // 3. Versão (reservado para uso futuro — exibe PRO)
+        // 3. Versão / Licença (GRÁTIS vs PRO)
         OemCard(
-            onClick = {},
+            onClick = onOpenLicense,
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)
         ) {
@@ -2702,22 +2950,37 @@ private fun UpdatesSubScreen(
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(14.dp))
-                    Text(
-                        text = "Versão",
-                        color = palette.textPrimary,
-                        fontFamily = theme.uiFont,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp
-                    )
+                    Column {
+                        Text(
+                            text = "Versão",
+                            color = palette.textPrimary,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = if (licenseState.isPro) {
+                                "Licença ativa — toque para gerenciar"
+                            } else {
+                                "Toque para ativar sua licença PRO"
+                            },
+                            color = palette.textSecondary,
+                            fontFamily = theme.uiFont,
+                            fontSize = 13.sp
+                        )
+                    }
                 }
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = theme.accentSoft,
-                    border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.55f))
+                    color = if (licenseState.isPro) theme.accentSoft else palette.surfaceElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        if (licenseState.isPro) theme.accent.copy(alpha = 0.6f) else palette.border
+                    )
                 ) {
                     Text(
-                        text = "PRO",
-                        color = theme.accent,
+                        text = licenseState.badgeLabel,
+                        color = if (licenseState.isPro) theme.accent else palette.textSecondary,
                         fontFamily = theme.uiFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
@@ -3148,6 +3411,528 @@ private fun DiagnosticsSheet(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProPillBadge(label: String) {
+    val theme = LocalDriveOsTheme.current
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = theme.accentSoft,
+        border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.55f))
+    ) {
+        Text(
+            text = label,
+            color = theme.accent,
+            fontFamily = theme.uiFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+        )
+    }
+}
+
+@Composable
+private fun ProFeatureGateCard(
+    title: String,
+    subtitle: String,
+    highlights: List<String>,
+    onActivateClick: () -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+
+    OemCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(22.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = theme.accentSoft,
+                border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.45f)),
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        tint = theme.accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = title,
+                        color = palette.textPrimary,
+                        fontFamily = theme.displayFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                    ProPillBadge(label = "PRO")
+                }
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = subtitle,
+                    color = palette.textSecondary,
+                    fontFamily = theme.uiFont,
+                    fontSize = 13.sp
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        HorizontalDivider(color = palette.border)
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            highlights.forEach { bullet ->
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Check,
+                        contentDescription = null,
+                        tint = theme.accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = bullet,
+                        color = palette.textPrimary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+        Button(
+            onClick = onActivateClick,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = theme.accent,
+                contentColor = theme.onAccent
+            ),
+            contentPadding = PaddingValues(vertical = 12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Key,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Ativar licença PRO",
+                fontFamily = theme.uiFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun LicenseSheet(
+    licenseState: LicenseState,
+    onActivateKey: (String, (LicenseActivationResult) -> Unit) -> Unit,
+    onDeactivate: () -> Unit,
+    onCopyPurchaseLink: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+    var keyInput by remember { mutableStateOf("") }
+    var feedbackMessage by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+    var isValidating by remember { mutableStateOf(false) }
+
+    val qrBitmap = remember {
+        runCatching {
+            QrCodeBitmapGenerator.generateQrBitmap(PRO_PURCHASE_WHATSAPP_URL, 420)
+        }.getOrNull()
+    }
+
+    OemBottomSheetPanel(
+        title = "Licença DriveOS",
+        onDismiss = onDismiss,
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Fechar", color = theme.accent, fontFamily = theme.uiFont)
+                }
+            }
+        }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 320.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left: WhatsApp QR Code to purchase PRO
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.width(196.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, palette.border),
+                    modifier = Modifier.size(164.dp)
+                ) {
+                    if (qrBitmap != null) {
+                        Image(
+                            bitmap = qrBitmap.asImageBitmap(),
+                            contentDescription = "QR Code WhatsApp para versão PRO",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(8.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Adquirir PRO no WhatsApp",
+                    color = palette.textPrimary,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = PRO_PURCHASE_WHATSAPP_DISPLAY,
+                    color = palette.textSecondary,
+                    fontFamily = theme.uiFont,
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = onCopyPurchaseLink,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, palette.border),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentCopy,
+                        contentDescription = null,
+                        tint = theme.accent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Copiar link",
+                        color = palette.textPrimary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+
+            // Right: Status + Activation input
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Status atual:",
+                        color = palette.textSecondary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 13.sp
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (licenseState.isPro) theme.accentSoft else palette.surfaceElevated,
+                        border = BorderStroke(
+                            1.dp,
+                            if (licenseState.isPro) theme.accent.copy(alpha = 0.6f) else palette.border
+                        )
+                    ) {
+                        Text(
+                            text = licenseState.badgeLabel,
+                            color = if (licenseState.isPro) theme.accent else palette.textSecondary,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                if (licenseState.isPro) {
+                    Text(
+                        text = "Todos os recursos PRO estão liberados sem restrições: OBD-II completo, GPS Nativo com radares e Backup/Restauração.",
+                        color = palette.textPrimary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 13.sp
+                    )
+                    if (!licenseState.maskedKey.isNullOrBlank()) {
+                        Text(
+                            text = "Chave ativa: ${licenseState.maskedKey}",
+                            color = palette.textSecondary,
+                            fontFamily = theme.uiFont,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = {
+                            onDeactivate()
+                            feedbackMessage = "Licença removida. Versão GRÁTIS ativa."
+                            isError = false
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, palette.border)
+                    ) {
+                        Text(
+                            text = "Desativar licença neste aparelho",
+                            color = palette.textSecondary,
+                            fontFamily = theme.uiFont,
+                            fontSize = 13.sp
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "Já tem sua chave? Digite abaixo para liberar OBD-II, GPS Nativo e Backup offline:",
+                        color = palette.textSecondary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 13.sp
+                    )
+                    OutlinedTextField(
+                        value = keyInput,
+                        onValueChange = {
+                            keyInput = it
+                            feedbackMessage = null
+                        },
+                        singleLine = true,
+                        label = { Text("Chave de licença") },
+                        placeholder = { Text("Digite sua chave PRO") },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = theme.accent,
+                            unfocusedBorderColor = palette.border,
+                            focusedTextColor = palette.textPrimary,
+                            unfocusedTextColor = palette.textPrimary,
+                            focusedLabelColor = theme.accent,
+                            unfocusedLabelColor = palette.textSecondary
+                        )
+                    )
+                    Button(
+                        onClick = {
+                            if (!isValidating) {
+                                isValidating = true
+                                feedbackMessage = null
+                                onActivateKey(keyInput) { result ->
+                                    isValidating = false
+                                    when (result) {
+                                        is LicenseActivationResult.Activated -> {
+                                            isError = false
+                                            feedbackMessage = "Licença ${result.state.badgeLabel} ativada com sucesso!"
+                                            keyInput = ""
+                                        }
+                                        is LicenseActivationResult.Invalid -> {
+                                            isError = true
+                                            feedbackMessage = result.reason
+                                        }
+                                        is LicenseActivationResult.NetworkError -> {
+                                            isError = true
+                                            feedbackMessage = result.reason
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !isValidating && keyInput.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = theme.accent,
+                            contentColor = theme.onAccent
+                        )
+                    ) {
+                        if (isValidating) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = theme.onAccent
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text(
+                            text = "Ativar licença PRO",
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+
+                if (!feedbackMessage.isNullOrBlank()) {
+                    Text(
+                        text = feedbackMessage!!,
+                        color = if (isError) palette.critical else theme.accent,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupRestoreSheet(
+    isBusy: Boolean,
+    statusMessage: String?,
+    onExportWithPicker: () -> Unit,
+    onImportWithPicker: () -> Unit,
+    onExportDefaultFolder: () -> Unit,
+    onImportDefaultFolder: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+
+    OemBottomSheetPanel(
+        title = "Backup e Restauração",
+        onDismiss = onDismiss,
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Fechar", color = theme.accent, fontFamily = theme.uiFont)
+                }
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Salva em um único arquivo (.driveos): favoritos, cards, aparência, Casa/Trabalho, calibração OBD-II, configurações do GPS e foto do carro.",
+                color = palette.textSecondary,
+                fontFamily = theme.uiFont,
+                fontSize = 13.sp
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(
+                    onClick = onExportWithPicker,
+                    enabled = !isBusy,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = theme.accent,
+                        contentColor = theme.onAccent
+                    ),
+                    contentPadding = PaddingValues(vertical = 12.dp)
+                ) {
+                    Icon(Icons.Outlined.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Exportar (.driveos)", fontFamily = theme.uiFont, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+
+                OutlinedButton(
+                    onClick = onImportWithPicker,
+                    enabled = !isBusy,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, palette.border),
+                    contentPadding = PaddingValues(vertical = 12.dp)
+                ) {
+                    Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = theme.accent, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Restaurar (.driveos)", color = palette.textPrimary, fontFamily = theme.uiFont, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+            }
+
+            HorizontalDivider(color = palette.border)
+
+            Text(
+                text = "Multimídia sem seletor de arquivos? Use a pasta padrão Download/DriveOS:",
+                color = palette.textSecondary,
+                fontFamily = theme.uiFont,
+                fontSize = 12.sp
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onExportDefaultFolder,
+                    enabled = !isBusy,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, palette.border)
+                ) {
+                    Text("Salvar em Download/DriveOS", color = palette.textPrimary, fontFamily = theme.uiFont, fontSize = 12.sp)
+                }
+
+                OutlinedButton(
+                    onClick = onImportDefaultFolder,
+                    enabled = !isBusy,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, palette.border)
+                ) {
+                    Text("Ler de Download/DriveOS", color = palette.textPrimary, fontFamily = theme.uiFont, fontSize = 12.sp)
+                }
+            }
+
+            if (isBusy) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(99.dp)),
+                    color = theme.accent,
+                    trackColor = palette.border
+                )
+            }
+
+            if (!statusMessage.isNullOrBlank()) {
+                Text(
+                    text = statusMessage,
+                    color = theme.accent,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp
+                )
             }
         }
     }

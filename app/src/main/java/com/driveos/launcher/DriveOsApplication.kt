@@ -16,6 +16,7 @@ import com.driveos.feature.obd.domain.dtc.OfflineDtcRepository
 import com.driveos.feature.obd.service.AlertOverlayController
 import com.driveos.feature.obd.service.ObdCoordinatorHost
 import com.driveos.feature.obd.service.ObdRuntimeCoordinator
+import com.driveos.launcher.data.license.LicenseRepository
 
 class DriveOsApplication :
     Application(),
@@ -31,6 +32,9 @@ class DriveOsApplication :
         private set
 
     lateinit var gpsSettingsRepository: GpsSettingsRepository
+        private set
+
+    lateinit var licenseRepository: LicenseRepository
         private set
 
     lateinit var alertOverlayController: AlertOverlayController
@@ -69,10 +73,17 @@ class DriveOsApplication :
         )
         // MapLibre is NEVER initialized here — strictly lazy inside MonochromeMapSurface.
         gpsSettingsRepository = GpsSettingsRepository(this)
+        licenseRepository = LicenseRepository(this)
         gpsCoordinator = GpsFeatureCoordinator(
             context = this,
             settingsRepository = gpsSettingsRepository
         )
+    }
+
+    fun onHeadUnitBootOrWake(externalMediaPlaying: Boolean = false) {
+        if (::musicCoordinator.isInitialized) {
+            musicCoordinator.onDeviceBootOrWake(externalMediaCurrentlyPlaying = externalMediaPlaying)
+        }
     }
 
     override fun onTerminate() {

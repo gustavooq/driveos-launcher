@@ -17,6 +17,7 @@ import com.driveos.feature.obd.obd.model.ObdPidCatalog
 import com.driveos.feature.obd.obd.model.ObdPidId
 import com.driveos.feature.obd.obd.model.SimulatorScenario
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.obdDataStore: DataStore<Preferences> by preferencesDataStore(name = "driveos_obd_prefs")
@@ -90,6 +91,41 @@ class ObdSettingsRepository(private val context: Context) {
             speedSourcePreference = speedSourcePreference,
             savedTripSnapshot = tripSnapshot
         )
+    }
+
+    suspend fun getSettings(): ObdSettings = settingsFlow.first()
+
+    suspend fun restoreSettings(restored: ObdSettings) {
+        context.obdDataStore.edit { prefs ->
+            prefs[Keys.SHOW_OBD_ON_HOME] = restored.showObdOnHome
+            prefs[Keys.LAYOUT_PRESET] = restored.layoutPreset.name
+            prefs[Keys.CLUSTER_SLOTS] = encodeSlots(
+                if (restored.clusterSlots.size == ObdSettings.DEFAULT_CLUSTER_SLOTS.size) restored.clusterSlots
+                else ObdSettings.DEFAULT_CLUSTER_SLOTS
+            )
+            prefs[Keys.TECH_SLOTS] = encodeSlots(
+                if (restored.techGridSlots.size == ObdSettings.DEFAULT_TECH_GRID_SLOTS.size) restored.techGridSlots
+                else ObdSettings.DEFAULT_TECH_GRID_SLOTS
+            )
+            prefs[Keys.MINIMAL_SLOTS] = encodeSlots(
+                if (restored.minimalSlots.size == ObdSettings.DEFAULT_MINIMAL_SLOTS.size) restored.minimalSlots
+                else ObdSettings.DEFAULT_MINIMAL_SLOTS
+            )
+            prefs[Keys.LAST_BT_ADDRESS] = restored.lastDeviceAddress
+            prefs[Keys.LAST_BT_NAME] = restored.lastDeviceName
+            prefs[Keys.AUTO_RECONNECT] = restored.autoReconnectOnStart
+            prefs[Keys.CLONE_COMPAT] = restored.cloneCompatMode
+            prefs[Keys.BG_MONITORING] = restored.backgroundMonitoringEnabled
+            prefs[Keys.CRITICAL_AUDIO] = restored.criticalAlertAudioEnabled
+            if (restored.disabledAlertTypes.isEmpty()) {
+                prefs.remove(Keys.DISABLED_ALERT_TYPES)
+            } else {
+                prefs[Keys.DISABLED_ALERT_TYPES] = restored.disabledAlertTypes.joinToString(",") { it.name }
+            }
+            prefs[Keys.SIMULATOR_ENABLED] = restored.simulatorEnabled
+            prefs[Keys.SIMULATOR_SCENARIO] = restored.simulatorScenario.name
+            prefs[Keys.SPEED_SOURCE_PREFERENCE] = restored.speedSourcePreference.id
+        }
     }
 
     suspend fun setShowObdOnHome(enabled: Boolean) {

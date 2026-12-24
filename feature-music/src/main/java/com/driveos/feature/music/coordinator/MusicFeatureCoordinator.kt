@@ -310,23 +310,76 @@ class MusicFeatureCoordinator(context: Context) : NativeMusicController {
             lastContextLabel = session.contextLabel
             savedSessionLoaded = true
 
+            val hasAudioPerm = hasAudioPermission()
+            val hasValidCache = cached != null && validAudio != null
             val shouldAutoPlay = WakeAutoPlayDecider.shouldAutoPlay(
                 autoPlayEnabled = settings.autoPlayOnWake,
-                hasValidCache = cached != null && validAudio != null,
+                hasValidCache = hasValidCache,
                 externalMediaPlaying = externalMediaCurrentlyPlaying,
-                wakeAlreadyInFlight = wakeAutoPlayGuard.isInFlight(SystemClock.elapsedRealtime())
+                wakeAlreadyInFlight = wakeAutoPlayGuard.isInFlight(SystemClock.elapsedRealtime()),
+                hasAudioPermission = hasAudioPerm
             )
-            if (!shouldAutoPlay || cached == null) return@launch
+            if (!shouldAutoPlay) return@launch
             if (_playbackController?.state?.value?.isPlaying == true) return@launch
 
-            val validCached = cached.copy(cachedArtworkPath = validArtwork)
             wakeAutoPlayGuard.markStarted(SystemClock.elapsedRealtime())
+            if (cached != null && validAudio != null) {
+                val validCached = cached.copy(cachedArtworkPath = validArtwork)
+                try {
+                    startCachedPlayback(
+                        meta = validCached,
+                        startPositionMs = safeStartPositionForCache(session, validCached),
+                        session = session,
+                        fadeInMs = WAKE_FADE_IN_MS
+                    )
+                    hydrateQueueWithRetries()
+                } catch (error: Throwable) {
+                    clearWakeInFlight()
+                    throw error
+                }
+                return@launch
+            }
+
+            // Fallback when local cache is absent/expired: scan library (with USB mount retries)
+            // and resume the last saved session or first available track with smooth fade-in.
+            var startedFromLibrary = false
             try {
-                startCachedPlayback(validCached, safeStartPositionForCache(session, validCached), session)
-                hydrateQueueWithRetries()
-            } catch (error: Throwable) {
-                clearWakeInFlight()
-                throw error
+                for (delayMs in WAKE_LIBRARY_RETRY_DELAYS_MS) {
+                    if (delayMs > 0L) delay(delayMs)
+                    if (_playbackController?.state?.value?.isPlaying == true) {
+                        startedFromLibrary = true
+                        break
+                    }
+                    if (!hasAudioPermission()) break
+                    val tracks = audioLibraryRepository.loadAllTracks()
+                    if (tracks.isEmpty()) continue
+
+                    updateLibraryTracks(tracks)
+                    val byId = tracks.associateBy { it.id }
+                    val restoredQueue = session.queueTrackIds.mapNotNull { byId[it] }.ifEmpty { tracks }
+                    val plan = PlaybackResumptionResolver.resolve(
+                        savedTrackId = session.trackId,
+                        savedPositionMs = session.positionMs,
+                        restoredQueue = restoredQueue,
+                        validCached = null
+                    )
+                    if (plan is ResumptionPlan.LibraryQueue) {
+                        playbackController.playResumedQueue(
+                            tracks = plan.tracks,
+                            startIndex = plan.startIndex,
+                            startPositionMs = plan.startPositionMs,
+                            shuffle = session.shuffleEnabled,
+                            repeatMode = session.repeatMode,
+                            fadeInMs = WAKE_FADE_IN_MS
+                        )
+                        startedFromLibrary = true
+                        break
+                    }
+                }
+            } finally {
+                if (!startedFromLibrary) {
+                    clearWakeInFlight()
+                }
             }
         }
     }
@@ -347,7 +400,8 @@ class MusicFeatureCoordinator(context: Context) : NativeMusicController {
     private fun startCachedPlayback(
         meta: CachedTrackMetadata,
         startPositionMs: Long,
-        session: SavedPlaybackSession
+        session: SavedPlaybackSession,
+        fadeInMs: Long = 0L
     ) {
         loadedCachedMeta = meta
         currentMetaTrackId = meta.trackId
@@ -360,7 +414,8 @@ class MusicFeatureCoordinator(context: Context) : NativeMusicController {
             startPositionMs = startPositionMs,
             shuffle = session.shuffleEnabled,
             repeatMode = session.repeatMode,
-            autoPlay = true
+            autoPlay = true,
+            fadeInMs = fadeInMs
         )
         _state.update {
             it.copy(
@@ -769,6 +824,8 @@ class MusicFeatureCoordinator(context: Context) : NativeMusicController {
         private const val ARTWORK_CACHE_SIZE_PX = 512
         private const val ARTWORK_JPEG_QUALITY = 82
         private const val SESSION_PERSIST_INTERVAL_MS = 5_000L
+        private const val WAKE_FADE_IN_MS = 2_500L
         private val HYDRATION_RETRY_DELAYS_MS = listOf(0L, 2_000L, 5_000L, 10_000L, 18_000L)
+        private val WAKE_LIBRARY_RETRY_DELAYS_MS = listOf(0L, 1_500L, 3_000L, 5_000L)
     }
 }

@@ -85,8 +85,11 @@ class MainActivity : ComponentActivity() {
 
     private val screenOnReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_ON) {
-                driveOsApp.obdCoordinator.onScreenWakeOrResume()
+            val action = intent?.action
+            if (action == Intent.ACTION_SCREEN_ON || action == Intent.ACTION_USER_PRESENT) {
+                if (viewModel.licenseState.value.isPro) {
+                    driveOsApp.obdCoordinator.onScreenWakeOrResume()
+                }
                 viewModel.onDeviceBootOrWake()
             }
         }
@@ -104,8 +107,9 @@ class MainActivity : ComponentActivity() {
             val vehicleProfile by viewModel.vehicleProfile.collectAsStateWithLifecycle()
             val obdHomeTelemetry by viewModel.obdHomeTelemetry.collectAsStateWithLifecycle()
             val gpsHomeTelemetry by viewModel.gpsHomeTelemetry.collectAsStateWithLifecycle()
-            val showObdOnHome by viewModel.showObdOnHome.collectAsStateWithLifecycle()
-            val gpsSettings by viewModel.gpsCoordinator.settings.collectAsStateWithLifecycle()
+            val licenseState by viewModel.licenseState.collectAsStateWithLifecycle()
+            val showObdOnHome by viewModel.effectiveShowObdOnHome.collectAsStateWithLifecycle()
+            val effectiveNativeGpsEnabled by viewModel.effectiveNativeGpsEnabled.collectAsStateWithLifecycle()
             val homeThemeData by viewModel.homeThemeData.collectAsStateWithLifecycle()
             val navigationState by viewModel.navigationState.collectAsStateWithLifecycle()
             val mediaState by viewModel.mediaState.collectAsStateWithLifecycle()
@@ -277,7 +281,13 @@ class MainActivity : ComponentActivity() {
                     DriveOsDeepLink.OBD_DIAGNOSTICS -> navigateToObd(ObdSubTab.DIAGNOSTICS)
                     DriveOsDeepLink.MUSIC_PLAYER -> currentRoute = ScreenRoute.Music(MusicEntryScreen.PLAYER)
                     DriveOsDeepLink.MUSIC_LIBRARY -> currentRoute = ScreenRoute.Music(MusicEntryScreen.LIBRARY)
-                    DriveOsDeepLink.GPS -> currentRoute = ScreenRoute.Gps
+                    DriveOsDeepLink.GPS -> {
+                        if (licenseState.isPro) {
+                            currentRoute = ScreenRoute.Gps
+                        } else {
+                            openSettings(SettingsTab.GPS, ScreenRoute.Home)
+                        }
+                    }
                 }
                 pendingDeepLink.value = null
             }
@@ -301,8 +311,8 @@ class MainActivity : ComponentActivity() {
                 readingScale = settings.readingScale
             ) {
                 val palette = LocalDriveOsTheme.current.palette
-                val obdAlert = obdHomeTelemetry.activeAlerts.firstOrNull()
-                val radarAlert = gpsHomeTelemetry.activeRadar
+                val obdAlert = if (licenseState.isPro) obdHomeTelemetry.activeAlerts.firstOrNull() else null
+                val radarAlert = if (licenseState.isPro) gpsHomeTelemetry.activeRadar else null
                 val obdCritical = obdAlert?.takeIf { it.isCritical }
                 val radarOverspeed = radarAlert?.takeIf { it.isOverspeeding }
                 val bannerKey = when {
@@ -467,29 +477,41 @@ class MainActivity : ComponentActivity() {
                                         onVolumeUp = {
                                             viewModel.adjustMediaVolume(android.media.AudioManager.ADJUST_RAISE)
                                         },
-                                        nativeGpsEnabled = gpsSettings.nativeGpsEnabled,
+                                        nativeGpsEnabled = effectiveNativeGpsEnabled,
                                         nativeMapContent = { isActive, onCycleCardMode, onExpandFullscreen ->
                                             MonochromeMapSurface(
                                                 coordinator = viewModel.gpsCoordinator,
                                                 isCardMode = true,
-                                                isActive = isActive && currentRoute == ScreenRoute.Home,
+                                                isActive = isActive && effectiveNativeGpsEnabled && currentRoute == ScreenRoute.Home,
                                                 onCycleCardMode = onCycleCardMode,
                                                 onExpandFullscreen = onExpandFullscreen
                                             )
                                         },
                                         onOpenNativeGps = {
-                                            currentRoute = ScreenRoute.Gps
+                                            if (licenseState.isPro) {
+                                                currentRoute = ScreenRoute.Gps
+                                            } else {
+                                                openSettings(SettingsTab.GPS, ScreenRoute.Home)
+                                            }
                                         },
                                         showObdPage = showObdOnHome
                                     )
 
-                                    ScreenRoute.Gps -> GpsFullscreenScreen(
-                                        coordinator = viewModel.gpsCoordinator,
-                                        onBack = { currentRoute = ScreenRoute.Home },
-                                        onOpenSettings = {
-                                            openSettings(SettingsTab.GPS, ScreenRoute.Gps)
+                                    ScreenRoute.Gps -> {
+                                        if (licenseState.isPro) {
+                                            GpsFullscreenScreen(
+                                                coordinator = viewModel.gpsCoordinator,
+                                                onBack = { currentRoute = ScreenRoute.Home },
+                                                onOpenSettings = {
+                                                    openSettings(SettingsTab.GPS, ScreenRoute.Gps)
+                                                }
+                                            )
+                                        } else {
+                                            LaunchedEffect(Unit) {
+                                                openSettings(SettingsTab.GPS, ScreenRoute.Home)
+                                            }
                                         }
-                                    )
+                                    }
 
                                     is ScreenRoute.Music -> MusicFeatureScreen(
                                         entryScreen = route.entryScreen,
@@ -585,7 +607,14 @@ class MainActivity : ComponentActivity() {
                                         onSendBugReportEmail = viewModel::sendBugReportEmail,
                                         onCopyText = viewModel::copyToClipboard,
                                         onClearDiagnostics = viewModel::clearDiagnosticLogs,
-                                        gpsCoordinator = viewModel.gpsCoordinator
+                                        gpsCoordinator = viewModel.gpsCoordinator,
+                                        licenseState = licenseState,
+                                        onActivateLicense = viewModel::activateLicense,
+                                        onDeactivateLicense = viewModel::deactivateLicense,
+                                        onExportBackupToUri = viewModel::exportBackupToUri,
+                                        onImportBackupFromUri = viewModel::importBackupFromUri,
+                                        onExportBackupToDefault = viewModel::exportBackupToDefaultFolder,
+                                        onImportBackupFromDefault = viewModel::importBackupFromDefaultFolder
                                     )
                                 }
                             }
@@ -611,8 +640,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        driveOsApp.obdCoordinator.onAppForegroundChanged(true)
-        driveOsApp.obdCoordinator.onScreenWakeOrResume()
+        if (viewModel.licenseState.value.isPro) {
+            driveOsApp.obdCoordinator.onAppForegroundChanged(true)
+            driveOsApp.obdCoordinator.onScreenWakeOrResume()
+        }
     }
 
     override fun onStop() {
@@ -669,7 +700,10 @@ class MainActivity : ComponentActivity() {
 
     private fun registerScreenOnReceiver() {
         if (screenOnReceiverRegistered) return
-        val filter = IntentFilter(Intent.ACTION_SCREEN_ON)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
         runCatching {
             ContextCompat.registerReceiver(
                 this,

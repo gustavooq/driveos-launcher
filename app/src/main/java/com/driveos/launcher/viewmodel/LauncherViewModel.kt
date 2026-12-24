@@ -23,6 +23,9 @@ import com.driveos.feature.obd.service.PermissionHelper
 import com.driveos.feature.obd.service.PermissionSummary
 import com.driveos.launcher.DriveOsApplication
 import com.driveos.launcher.data.apps.InstalledAppsRepository
+import com.driveos.launcher.data.backup.DriveOsBackupManager
+import com.driveos.launcher.data.license.LicenseActivationResult
+import com.driveos.launcher.data.license.LicenseState
 import com.driveos.launcher.data.model.AppInfo
 import com.driveos.launcher.data.model.ClockAlignment
 import com.driveos.launcher.data.model.ClockFormat
@@ -88,15 +91,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val settingsRepo = SettingsRepository(context)
     private val vehicleProfileRepo = driveOsApp.vehicleProfileRepository
+    private val licenseRepo = driveOsApp.licenseRepository
     private val musicCoordinator = driveOsApp.musicCoordinator
     private val obdCoordinator = driveOsApp.obdCoordinator
     val gpsCoordinator = driveOsApp.gpsCoordinator
 
     private val appsRepo = InstalledAppsRepository(context)
     private val fileStorage = InternalFileStorage(context)
+    private val backupManager = DriveOsBackupManager(
+        context = context,
+        settingsRepository = settingsRepo,
+        vehicleProfileRepository = vehicleProfileRepo,
+        obdSettingsRepository = driveOsApp.obdSettingsRepository,
+        gpsSettingsRepository = driveOsApp.gpsSettingsRepository,
+        internalFileStorage = fileStorage
+    )
     private val speedometer = SpeedometerTracker(context)
     private val systemMonitor = SystemStatusMonitor(context)
     private val drivingMode = DrivingModeController(context)
+
+    val licenseState: StateFlow<LicenseState> = licenseRepo.licenseStateFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = LicenseState()
+    )
 
     val settings: StateFlow<LauncherSettings> = settingsRepo.settingsFlow.stateIn(
         scope = viewModelScope,
@@ -119,6 +137,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             started = SharingStarted.Eagerly,
             initialValue = true
         )
+
+    val effectiveShowObdOnHome: StateFlow<Boolean> = combine(
+        licenseState,
+        showObdOnHome
+    ) { lic, show -> lic.isPro && show }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = false
+    )
+
+    val effectiveNativeGpsEnabled: StateFlow<Boolean> = combine(
+        licenseState,
+        gpsCoordinator.settings
+    ) { lic, gps -> lic.isPro && gps.nativeGpsEnabled }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = false
+    )
 
     val homeThemeData: StateFlow<HomeThemeData> = combine(
         obdHomeTelemetry,
@@ -232,19 +268,31 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     init {
         refreshPermissions()
-        // Share single LocationManager subscription with :feature-gps
+        // Share single LocationManager subscription with :feature-gps (PRO only)
         viewModelScope.launch {
             speedometer.locationFlow.collect { snapshot ->
-                gpsCoordinator.onLocationUpdate(snapshot)
+                if (licenseState.value.isPro) {
+                    gpsCoordinator.onLocationUpdate(snapshot)
+                }
             }
         }
-        // Keep fixed GPS favorite slot synced with nativeGpsEnabled
+        // Keep fixed GPS favorite slot synced with effective PRO + nativeGpsEnabled
         viewModelScope.launch {
-            gpsCoordinator.settings
-                .map { it.nativeGpsEnabled }
-                .collect { enabled ->
-                    settingsRepo.syncNativeGpsFavoriteSlot(enabled)
+            effectiveNativeGpsEnabled.collect { enabled ->
+                settingsRepo.syncNativeGpsFavoriteSlot(enabled)
+            }
+        }
+        // Activate OBD foreground monitoring live when user upgrades to PRO
+        viewModelScope.launch {
+            var wasPro = false
+            licenseState.collect { state ->
+                if (state.isPro && !wasPro) {
+                    obdCoordinator.onAppForegroundChanged(true)
+                } else if (!state.isPro && wasPro) {
+                    obdCoordinator.onAppForegroundChanged(false)
                 }
+                wasPro = state.isPro
+            }
         }
     }
 
@@ -448,12 +496,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setFavoriteSlot(slot: Int, componentName: String?) {
-        val gpsEnabled = gpsCoordinator.settings.value.nativeGpsEnabled
+        val gpsEnabled = effectiveNativeGpsEnabled.value
         viewModelScope.launch { settingsRepo.setFavoriteSlot(slot, componentName, gpsEnabled) }
     }
 
     fun moveFavoriteSlot(fromSlot: Int, toSlot: Int) {
-        val gpsEnabled = gpsCoordinator.settings.value.nativeGpsEnabled
+        val gpsEnabled = effectiveNativeGpsEnabled.value
         viewModelScope.launch { settingsRepo.moveFavoriteSlot(fromSlot, toSlot, gpsEnabled) }
     }
 
@@ -819,6 +867,75 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             showToast(toastMessage)
         }.onFailure {
             showToast("Não foi possível copiar")
+        }
+    }
+
+    // Licensing (Option 1 — Free vs PRO)
+    fun activateLicense(rawKey: String, onResult: (LicenseActivationResult) -> Unit) {
+        viewModelScope.launch {
+            val result = licenseRepo.activateKey(rawKey)
+            if (result is LicenseActivationResult.Activated) {
+                showToast("Licença ${result.state.badgeLabel} ativada ✓")
+            }
+            onResult(result)
+        }
+    }
+
+    fun deactivateLicense() {
+        viewModelScope.launch {
+            licenseRepo.deactivateLicense()
+            showToast("Licença desativada neste aparelho")
+        }
+    }
+
+    // Backup & Restore (PRO)
+    fun exportBackupToUri(uri: Uri, onResult: (Result<String>) -> Unit) {
+        if (!licenseState.value.isPro) {
+            onResult(Result.failure(IllegalStateException("Recurso exclusivo da versão PRO.")))
+            return
+        }
+        viewModelScope.launch {
+            val res = backupManager.exportToUri(uri)
+            res.onSuccess { showToast(it) }.onFailure { showToast(it.message ?: "Erro ao exportar backup") }
+            onResult(res)
+        }
+    }
+
+    fun importBackupFromUri(uri: Uri, onResult: (Result<String>) -> Unit) {
+        if (!licenseState.value.isPro) {
+            onResult(Result.failure(IllegalStateException("Recurso exclusivo da versão PRO.")))
+            return
+        }
+        viewModelScope.launch {
+            val res = backupManager.importFromUri(uri)
+            res.onSuccess { showToast(it) }.onFailure { showToast(it.message ?: "Erro ao restaurar backup") }
+            onResult(res)
+        }
+    }
+
+    fun exportBackupToDefaultFolder(onResult: (Result<String>) -> Unit) {
+        if (!licenseState.value.isPro) {
+            onResult(Result.failure(IllegalStateException("Recurso exclusivo da versão PRO.")))
+            return
+        }
+        viewModelScope.launch {
+            val res = backupManager.exportToDefaultFolder()
+            res.onSuccess { showToast("Backup salvo em Download/DriveOS ✓") }
+                .onFailure { showToast(it.message ?: "Erro ao salvar backup") }
+            onResult(res)
+        }
+    }
+
+    fun importBackupFromDefaultFolder(onResult: (Result<String>) -> Unit) {
+        if (!licenseState.value.isPro) {
+            onResult(Result.failure(IllegalStateException("Recurso exclusivo da versão PRO.")))
+            return
+        }
+        viewModelScope.launch {
+            val res = backupManager.importFromDefaultFolder()
+            res.onSuccess { showToast("Backup restaurado ✓") }
+                .onFailure { showToast(it.message ?: "Erro ao restaurar backup") }
+            onResult(res)
         }
     }
 

@@ -140,6 +140,33 @@ class InternalFileStorage(private val context: Context) {
         if (file.exists()) file.delete()
     }
 
+    suspend fun saveRestoredVehicleImageBytes(bytes: ByteArray): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            removeVehicleImage()
+            val dest = File(context.filesDir, "${VEHICLE_IMAGE_PREFIX}${System.currentTimeMillis()}.png")
+            dest.writeBytes(bytes)
+            if (dest.exists() && dest.length() > 0L) dest.absolutePath else null
+        }.getOrNull()
+    }
+
+    suspend fun saveRestoredBrandLogoBytes(bytes: ByteArray): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            removeBrandLogoImage()
+            val dest = File(context.filesDir, "${BRAND_LOGO_PREFIX}${System.currentTimeMillis()}.png")
+            dest.writeBytes(bytes)
+            if (dest.exists() && dest.length() > 0L) dest.absolutePath else null
+        }.getOrNull()
+    }
+
+    suspend fun saveRestoredFallbackCoverBytes(bytes: ByteArray): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            removeFallbackCoverImage()
+            val dest = File(context.filesDir, "${FALLBACK_COVER_PREFIX}${System.currentTimeMillis()}.png")
+            dest.writeBytes(bytes)
+            if (dest.exists() && dest.length() > 0L) dest.absolutePath else null
+        }.getOrNull()
+    }
+
     private fun copyUriToInternalFile(uri: Uri, fileName: String): String? {
         return runCatching {
             val dest = File(context.filesDir, fileName)

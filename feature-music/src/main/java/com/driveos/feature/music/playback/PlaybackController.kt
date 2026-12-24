@@ -49,6 +49,7 @@ class PlaybackController(private val context: Context) {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
     private var progressJob: Job? = null
+    private var fadeInJob: Job? = null
     private var pendingPlaybackCommand: ((MediaController) -> Unit)? = null
     private var pendingQueueStitch: Pair<List<Track>, List<Track>>? = null
 
@@ -120,12 +121,20 @@ class PlaybackController(private val context: Context) {
         controller: MediaController,
         tracks: List<Track>,
         safeIndex: Int,
-        startPositionMs: Long = 0L
+        startPositionMs: Long = 0L,
+        fadeInMs: Long = 0L
     ) {
+        cancelFadeInAndRestoreVolume(controller)
         val items = tracks.map(MediaItemMapper::toMediaItem)
         controller.setMediaItems(items, safeIndex, startPositionMs.coerceAtLeast(0L))
         controller.prepare()
+        if (fadeInMs > 0L) {
+            controller.volume = FADE_IN_START_VOLUME
+        }
         controller.play()
+        if (fadeInMs > 0L) {
+            startVolumeFadeIn(controller, fadeInMs)
+        }
         pushStateFromController()
     }
 
@@ -134,7 +143,8 @@ class PlaybackController(private val context: Context) {
         startIndex: Int,
         startPositionMs: Long,
         shuffle: Boolean,
-        repeatMode: RepeatMode
+        repeatMode: RepeatMode,
+        fadeInMs: Long = 0L
     ) {
         if (tracks.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
@@ -144,13 +154,13 @@ class PlaybackController(private val context: Context) {
             pendingPlaybackCommand = { connected ->
                 connected.shuffleModeEnabled = shuffle
                 connected.repeatMode = toMedia3RepeatMode(repeatMode)
-                playQueueInternal(connected, tracks, safeIndex, startPositionMs)
+                playQueueInternal(connected, tracks, safeIndex, startPositionMs, fadeInMs)
             }
             return
         }
         controller.shuffleModeEnabled = shuffle
         controller.repeatMode = toMedia3RepeatMode(repeatMode)
-        playQueueInternal(controller, tracks, safeIndex, startPositionMs)
+        playQueueInternal(controller, tracks, safeIndex, startPositionMs, fadeInMs)
     }
 
     fun playCachedTrack(
@@ -158,7 +168,8 @@ class PlaybackController(private val context: Context) {
         startPositionMs: Long,
         shuffle: Boolean,
         repeatMode: RepeatMode,
-        autoPlay: Boolean
+        autoPlay: Boolean,
+        fadeInMs: Long = 0L
     ) {
         if (!File(meta.cachedAudioPath).isFile) {
             onPlaybackError?.invoke()
@@ -167,11 +178,11 @@ class PlaybackController(private val context: Context) {
         val controller = mediaController
         if (controller == null) {
             pendingPlaybackCommand = { connected ->
-                playCachedTrackInternal(connected, meta, startPositionMs, shuffle, repeatMode, autoPlay)
+                playCachedTrackInternal(connected, meta, startPositionMs, shuffle, repeatMode, autoPlay, fadeInMs)
             }
             return
         }
-        playCachedTrackInternal(controller, meta, startPositionMs, shuffle, repeatMode, autoPlay)
+        playCachedTrackInternal(controller, meta, startPositionMs, shuffle, repeatMode, autoPlay, fadeInMs)
     }
 
     private fun playCachedTrackInternal(
@@ -180,15 +191,23 @@ class PlaybackController(private val context: Context) {
         startPositionMs: Long,
         shuffle: Boolean,
         repeatMode: RepeatMode,
-        autoPlay: Boolean
+        autoPlay: Boolean,
+        fadeInMs: Long = 0L
     ) {
+        cancelFadeInAndRestoreVolume(controller)
         val item = MediaItemMapper.toCachedMediaItem(meta)
         controller.shuffleModeEnabled = shuffle
         controller.repeatMode = toMedia3RepeatMode(repeatMode)
         controller.setMediaItems(listOf(item), 0, startPositionMs.coerceAtLeast(0L))
         controller.prepare()
         if (autoPlay) {
+            if (fadeInMs > 0L) {
+                controller.volume = FADE_IN_START_VOLUME
+            }
             controller.play()
+            if (fadeInMs > 0L) {
+                startVolumeFadeIn(controller, fadeInMs)
+            }
         } else {
             controller.pause()
         }
@@ -269,6 +288,7 @@ class PlaybackController(private val context: Context) {
 
     fun togglePlayPause() {
         val controller = mediaController ?: return
+        cancelFadeInAndRestoreVolume(controller)
         if (controller.isPlaying || controller.playWhenReady) {
             controller.pause()
         } else {
@@ -279,6 +299,7 @@ class PlaybackController(private val context: Context) {
 
     fun skipNext() {
         val controller = mediaController ?: return
+        cancelFadeInAndRestoreVolume(controller)
         if (controller.hasNextMediaItem()) {
             controller.seekToNextMediaItem()
         } else if (controller.mediaItemCount > 0) {
@@ -289,6 +310,7 @@ class PlaybackController(private val context: Context) {
 
     fun skipPrevious() {
         val controller = mediaController ?: return
+        cancelFadeInAndRestoreVolume(controller)
         if (controller.currentPosition > 4_000L) {
             controller.seekTo(0L)
         } else if (controller.hasPreviousMediaItem()) {
@@ -320,9 +342,42 @@ class PlaybackController(private val context: Context) {
     fun jumpToQueueIndex(index: Int) {
         val controller = mediaController ?: return
         if (index in 0 until controller.mediaItemCount) {
+            cancelFadeInAndRestoreVolume(controller)
             controller.seekToDefaultPosition(index)
             controller.play()
             pushStateFromController()
+        }
+    }
+
+    private fun startVolumeFadeIn(controller: MediaController, durationMs: Long) {
+        fadeInJob?.cancel()
+        val steps = FADE_IN_STEPS
+        val stepDelayMs = (durationMs / steps).coerceAtLeast(30L)
+        fadeInJob = scope.launch {
+            try {
+                for (step in 1..steps) {
+                    delay(stepDelayMs)
+                    if (mediaController !== controller) return@launch
+                    val fraction = step.toFloat() / steps.toFloat()
+                    controller.volume = (FADE_IN_START_VOLUME + (1f - FADE_IN_START_VOLUME) * fraction)
+                        .coerceIn(FADE_IN_START_VOLUME, 1f)
+                }
+                if (mediaController === controller) {
+                    controller.volume = 1f
+                }
+            } finally {
+                if (mediaController === controller && !controller.isPlaying) {
+                    controller.volume = 1f
+                }
+            }
+        }
+    }
+
+    private fun cancelFadeInAndRestoreVolume(controller: MediaController?) {
+        fadeInJob?.cancel()
+        fadeInJob = null
+        if (controller != null) {
+            runCatching { controller.volume = 1f }
         }
     }
 
@@ -389,10 +444,16 @@ class PlaybackController(private val context: Context) {
     fun release() {
         pendingPlaybackCommand = null
         pendingQueueStitch = null
+        cancelFadeInAndRestoreVolume(mediaController)
         progressJob?.cancel()
         mediaController?.removeListener(playerListener)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         mediaController = null
         scope.cancel()
+    }
+
+    companion object {
+        private const val FADE_IN_START_VOLUME = 0.05f
+        private const val FADE_IN_STEPS = 25
     }
 }

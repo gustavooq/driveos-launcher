@@ -24,6 +24,7 @@ import com.driveos.launcher.data.model.PrimaryCardSlot
 import com.driveos.launcher.data.model.SecondaryBottomSlot
 import com.driveos.launcher.data.model.SecondaryTopSlot
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "driveos_launcher_prefs")
@@ -295,6 +296,76 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setDrawerIconSize(size: DrawerIconSize) {
         context.dataStore.edit { it[Keys.DRAWER_ICON_SIZE] = size.id }
+    }
+
+    suspend fun getSettings(): LauncherSettings = settingsFlow.first()
+
+    suspend fun restoreSettings(restored: LauncherSettings, includeNativeGps: Boolean = false) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.USE_ALBUM_ACCENT] = restored.useAlbumAccentColor
+            prefs[Keys.FIXED_ACCENT_HEX] = restored.fixedAccentColorHex
+            prefs[Keys.FONT_PRESET] = restored.fontPreset.id
+            if (restored.customFontPath.isNullOrBlank()) {
+                prefs.remove(Keys.CUSTOM_FONT_PATH)
+            } else {
+                prefs[Keys.CUSTOM_FONT_PATH] = restored.customFontPath
+            }
+            prefs[Keys.READING_SCALE] = restored.readingScale.id
+            prefs[Keys.THEME_ID] = restored.themeId.ifBlank { "oem_clean" }
+            prefs[Keys.THEME_COLOR_MODE] = restored.themeColorMode.id
+            prefs[Keys.HOME_DISPLAY_MODE] = restored.homeDisplayMode.id
+            prefs[Keys.SWAP_HOME_SIDES] = restored.swapHomeSides
+            prefs[Keys.USE_AUDIO_CONTROLS_ON_HOME] = restored.useAudioControlsOnHome
+            prefs[Keys.PRIMARY_CARD_SLOT] = restored.primaryCardSlot.id
+            prefs[Keys.SECONDARY_TOP_SLOT] = restored.secondaryTopSlot.id
+            prefs[Keys.SECONDARY_BOTTOM_SLOT] = restored.secondaryBottomSlot.id
+            prefs[Keys.CLOCK_FORMAT] = restored.clockFormat.id
+            prefs[Keys.CLOCK_ALIGNMENT] = restored.clockAlignment.id
+            prefs[Keys.CLOCK_SIZE] = restored.clockSize.id
+            prefs[Keys.USE_OEM_ICONS] = restored.useOemIcons
+            prefs[Keys.DRIVING_MODE_BLOCK_POPUPS] = restored.drivingModeBlockPopups
+            prefs[Keys.FULLSCREEN_MODE] = restored.fullscreenMode
+            prefs[Keys.HOME_ADDRESS] = restored.homeAddress.trim()
+            if (restored.homeLat != null && restored.homeLng != null) {
+                prefs[Keys.HOME_LAT] = restored.homeLat
+                prefs[Keys.HOME_LNG] = restored.homeLng
+            } else {
+                prefs.remove(Keys.HOME_LAT)
+                prefs.remove(Keys.HOME_LNG)
+            }
+            prefs[Keys.WORK_ADDRESS] = restored.workAddress.trim()
+            if (restored.workLat != null && restored.workLng != null) {
+                prefs[Keys.WORK_LAT] = restored.workLat
+                prefs[Keys.WORK_LNG] = restored.workLng
+            } else {
+                prefs.remove(Keys.WORK_LAT)
+                prefs.remove(Keys.WORK_LNG)
+            }
+            prefs[Keys.DEFAULT_NAV_PACKAGE] = restored.defaultNavPackage.ifBlank { LauncherSettings.MAPS_PACKAGE }
+            prefs[Keys.DEFAULT_MUSIC_SOURCE] = restored.defaultMusicSource.ifBlank { LauncherSettings.NATIVE_MUSIC_TOKEN }
+            if (restored.customFallbackCoverPath.isNullOrBlank()) {
+                prefs.remove(Keys.CUSTOM_FALLBACK_COVER_PATH)
+            } else {
+                prefs[Keys.CUSTOM_FALLBACK_COVER_PATH] = restored.customFallbackCoverPath
+            }
+            val safeFavorites = FavoritesSlotManager.ensureInvariant(
+                restored.favoriteApps,
+                includeNativeGps = includeNativeGps
+            )
+            prefs[Keys.FAVORITE_APPS] = encodeFavoriteMap(safeFavorites)
+            if (restored.hiddenApps.isEmpty()) {
+                prefs.remove(Keys.HIDDEN_APPS)
+            } else {
+                prefs[Keys.HIDDEN_APPS] = restored.hiddenApps.joinToString("|")
+            }
+            if (restored.drawerCustomOrder.isEmpty()) {
+                prefs.remove(Keys.DRAWER_CUSTOM_ORDER)
+            } else {
+                prefs[Keys.DRAWER_CUSTOM_ORDER] = restored.drawerCustomOrder.joinToString("|")
+            }
+            prefs[Keys.DRAWER_ICON_SIZE] = restored.drawerIconSize.id
+            prefs[Keys.ONBOARDING_COMPLETED] = true
+        }
     }
 
     suspend fun setOnboardingCompleted(completed: Boolean) {

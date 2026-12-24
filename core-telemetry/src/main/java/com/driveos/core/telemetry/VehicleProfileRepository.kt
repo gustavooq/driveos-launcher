@@ -111,6 +111,33 @@ class VehicleProfileRepository(private val context: Context) {
         }
     }
 
+    suspend fun restoreProfile(profile: UnifiedVehicleProfile) {
+        val clean = profile.sanitized()
+        context.driveOsVehicleDataStore.edit { prefs ->
+            prefs[Keys.NAME] = clean.name.trim().ifBlank { UnifiedVehicleProfile.DEFAULT_NAME }
+            if (clean.vehicleImagePath.isNullOrBlank()) {
+                prefs.remove(Keys.VEHICLE_IMAGE_PATH)
+            } else {
+                prefs[Keys.VEHICLE_IMAGE_PATH] = clean.vehicleImagePath
+            }
+            if (clean.brandLogoPath.isNullOrBlank()) {
+                prefs.remove(Keys.BRAND_LOGO_PATH)
+            } else {
+                prefs[Keys.BRAND_LOGO_PATH] = clean.brandLogoPath
+            }
+            prefs[Keys.HIDE_DEFAULT_IMAGE] = clean.hideDefaultVehicleImage
+            prefs[Keys.WELCOME_ENABLED] = clean.welcomeEnabled
+            prefs[Keys.DISPLACEMENT_LITERS] = clean.displacementLiters
+            prefs[Keys.FUEL_TYPE] = clean.fuelType.name
+            prefs[Keys.FUEL_CALIBRATION_PCT] = clean.fuelCalibrationPercent
+            prefs[Keys.VOLUMETRIC_EFFICIENCY] = clean.volumetricEfficiency
+            prefs[Keys.COOLANT_WARNING_C] = clean.coolantWarningC
+            prefs[Keys.COOLANT_CRITICAL_C] = clean.coolantCriticalC
+            prefs[Keys.COLD_ENGINE_RPM_LIMIT] = clean.coldEngineRpmLimit
+            prefs[Keys.REDLINE_RPM] = clean.redlineRpm
+        }
+    }
+
     private fun decode(prefs: Preferences): UnifiedVehicleProfile {
         return UnifiedVehicleProfile(
             name = prefs[Keys.NAME] ?: UnifiedVehicleProfile.DEFAULT_NAME,
