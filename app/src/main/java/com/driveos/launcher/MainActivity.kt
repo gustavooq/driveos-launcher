@@ -16,24 +16,26 @@ import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
@@ -248,8 +250,14 @@ class MainActivity : ComponentActivity() {
             var pendingHomePage by remember { mutableStateOf<Int?>(null) }
             var requestedObdTab by remember { mutableStateOf<ObdSubTab?>(null) }
 
-            LaunchedEffect(showObdOnHome) {
-                pagerState.scrollToPage(homeDashboardPage)
+            LaunchedEffect(settings.onboardingCompleted, showObdOnHome) {
+                if (settings.onboardingCompleted && pendingHomePage == null) {
+                    // Wait one frame so HorizontalPager is attached with the updated pageCount
+                    withFrameNanos { }
+                    if (pagerState.currentPage != homeDashboardPage) {
+                        pagerState.scrollToPage(homeDashboardPage)
+                    }
+                }
             }
 
             val openSettings: (SettingsTab, ScreenRoute) -> Unit = { tab, returnTo ->
@@ -341,51 +349,10 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     } else {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            AnimatedVisibility(
-                                visible = bannerKey != null,
-                                enter = expandVertically() + fadeIn(),
-                                exit = shrinkVertically() + fadeOut()
-                            ) {
-                                when (bannerKey) {
-                                    "obd_crit", "obd_warn" -> obdAlert?.let { alert ->
-                                        GlobalAlertBannerStrip(
-                                            title = alert.title,
-                                            message = alert.message,
-                                            metricBadge = alert.metricBadge,
-                                            isCritical = alert.isCritical,
-                                            onSilence = { viewModel.silenceGlobalObdAlert(alert.id) },
-                                            onClick = {
-                                                navigateToObd(
-                                                    if (alert.opensDiagnostics) {
-                                                        ObdSubTab.DIAGNOSTICS
-                                                    } else {
-                                                        ObdSubTab.DASHBOARD
-                                                    }
-                                                )
-                                            }
-                                        )
-                                    }
-                                    "radar_crit", "radar_warn" -> radarAlert?.let { r ->
-                                        GlobalAlertBannerStrip(
-                                            title = if (r.isOverspeeding) "Acima do limite!" else r.type.label,
-                                            message = "${r.type.label} a ${r.distanceMeters} m",
-                                            metricBadge = if (r.speedLimitKmh > 0) "${r.speedLimitKmh} km/h" else "${r.distanceMeters} m",
-                                            isCritical = r.isOverspeeding,
-                                            onSilence = {
-                                                viewModel.gpsCoordinator.setRadarSoundMode(
-                                                    com.driveos.core.telemetry.RadarSoundMode.SILENT
-                                                )
-                                            },
-                                            onClick = { currentRoute = ScreenRoute.Gps }
-                                        )
-                                    }
-                                }
-                            }
-
+                        Box(modifier = Modifier.fillMaxSize()) {
                             AnimatedContent(
                                 targetState = currentRoute,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.fillMaxSize(),
                                 transitionSpec = {
                                     if (targetState == ScreenRoute.Home) {
                                         (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { -it / 12 }) togetherWith
@@ -617,6 +584,50 @@ class MainActivity : ComponentActivity() {
                                         onExportBackupToDefault = viewModel::exportBackupToDefaultFolder,
                                         onImportBackupFromDefault = viewModel::importBackupFromDefaultFolder
                                     )
+                                }
+                            }
+
+                            AnimatedVisibility(
+                                visible = bannerKey != null,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth(),
+                                enter = slideInVertically { -it } + fadeIn(),
+                                exit = slideOutVertically { -it } + fadeOut()
+                            ) {
+                                when (bannerKey) {
+                                    "obd_crit", "obd_warn" -> obdAlert?.let { alert ->
+                                        GlobalAlertBannerStrip(
+                                            title = alert.title,
+                                            message = alert.message,
+                                            metricBadge = alert.metricBadge,
+                                            isCritical = alert.isCritical,
+                                            onSilence = { viewModel.silenceGlobalObdAlert(alert.id) },
+                                            onClick = {
+                                                navigateToObd(
+                                                    if (alert.opensDiagnostics) {
+                                                        ObdSubTab.DIAGNOSTICS
+                                                    } else {
+                                                        ObdSubTab.DASHBOARD
+                                                    }
+                                                )
+                                            }
+                                        )
+                                    }
+                                    "radar_crit", "radar_warn" -> radarAlert?.let { r ->
+                                        GlobalAlertBannerStrip(
+                                            title = if (r.isOverspeeding) "Acima do limite!" else r.type.label,
+                                            message = "${r.type.label} a ${r.distanceMeters} m",
+                                            metricBadge = if (r.speedLimitKmh > 0) "${r.speedLimitKmh} km/h" else "${r.distanceMeters} m",
+                                            isCritical = r.isOverspeeding,
+                                            onSilence = {
+                                                viewModel.gpsCoordinator.setRadarSoundMode(
+                                                    com.driveos.core.telemetry.RadarSoundMode.SILENT
+                                                )
+                                            },
+                                            onClick = { currentRoute = ScreenRoute.Gps }
+                                        )
+                                    }
                                 }
                             }
                         }
