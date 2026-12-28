@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
@@ -59,6 +60,8 @@ import com.driveos.core.ui.theme.LocalDriveOsTheme
 import com.driveos.feature.gps.coordinator.GpsFeatureCoordinator
 import com.driveos.feature.gps.coordinator.GpsMapOwner
 import com.driveos.feature.gps.domain.radar.RadarPoint
+import com.driveos.feature.gps.domain.routing.GeoPoint
+import com.driveos.feature.gps.domain.routing.NavigationProgressState
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -66,17 +69,27 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.PropertyFactory.lineCap
+import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineJoin
+import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
 private const val RADAR_SOURCE_ID = "driveos-radars-src"
 private const val RADAR_LAYER_ID = "driveos-radars-layer"
+private const val ROUTE_SOURCE_ID = "driveos-route-src"
+private const val ROUTE_CASING_LAYER_ID = "driveos-route-casing-layer"
+private const val ROUTE_LAYER_ID = "driveos-route-layer"
 
 /**
  * Reusable monochrome vector map surface shared between the Home card and Fullscreen GPS.
@@ -99,6 +112,7 @@ fun MonochromeMapSurface(
     val settings by coordinator.settings.collectAsStateWithLifecycle()
     val location by coordinator.latestLocation.collectAsStateWithLifecycle()
     val telemetry by coordinator.gpsTelemetry.collectAsStateWithLifecycle()
+    val navState by coordinator.navigationState.collectAsStateWithLifecycle()
     val activeOwner by coordinator.activeMapOwner.collectAsStateWithLifecycle()
 
     val isOnline = remember(context, isActive) { isNetworkConnected(context) }
@@ -177,8 +191,17 @@ fun MonochromeMapSurface(
                 styleReady = false
                 val styleJson = DriveOsMapStyleSpec.loadStyleJson(context, theme.isDark, theme.accent)
                 map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
+                    ensureRouteLayer(style, theme.isDark)
                     ensureRadarLayer(style, theme.isDark, theme.accent)
                     styleReady = true
+                }
+            }
+
+            LaunchedEffect(mapInstance, styleReady, navState.activeRoute) {
+                val map = mapInstance ?: return@LaunchedEffect
+                if (!styleReady) return@LaunchedEffect
+                map.style?.let { style ->
+                    updateRouteSource(style, navState.activeRoute?.geometry.orEmpty())
                 }
             }
 
@@ -287,13 +310,35 @@ fun MonochromeMapSurface(
             }
         }
 
+        // Active turn-by-turn maneuver banner (shown on both Home card and Fullscreen)
+        if (navState.activeRoute != null) {
+            NavigationManeuverBanner(
+                navState = navState,
+                isCardMode = isCardMode,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(
+                        start = 12.dp,
+                        top = if (!isOnline) 42.dp else 12.dp,
+                        end = if (isCardMode) 56.dp else 210.dp
+                    )
+            )
+        }
+
         // Active radar badge overlay inside map
         telemetry.activeRadar?.let { alert ->
             RadarMapBadge(
                 alert = alert,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 12.dp, top = if (!isOnline) 42.dp else 12.dp)
+                    .padding(
+                        start = 12.dp,
+                        top = when {
+                            navState.activeRoute != null -> if (!isOnline) 110.dp else 82.dp
+                            !isOnline -> 42.dp
+                            else -> 12.dp
+                        }
+                    )
             )
         }
 
@@ -531,6 +576,109 @@ private fun RadarMapBadge(
             }
         }
     }
+}
+
+private fun ensureRouteLayer(style: Style, isDark: Boolean) {
+    if (style.getSource(ROUTE_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(ROUTE_SOURCE_ID))
+    }
+    if (style.getLayer(ROUTE_CASING_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(ROUTE_CASING_LAYER_ID, ROUTE_SOURCE_ID).withProperties(
+                lineColor(if (isDark) "#0A0D11" else "#FFFFFF"),
+                lineWidth(9f),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND)
+            )
+        )
+    }
+    if (style.getLayer(ROUTE_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(ROUTE_LAYER_ID, ROUTE_SOURCE_ID).withProperties(
+                lineColor(if (isDark) "#F3F6FA" else "#111827"),
+                lineWidth(5.5f),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND)
+            )
+        )
+    }
+}
+
+private fun updateRouteSource(style: Style, geometry: List<GeoPoint>) {
+    val source = style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE_ID) ?: return
+    if (geometry.size < 2) {
+        source.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+        return
+    }
+    val points = geometry.map { Point.fromLngLat(it.lng, it.lat) }
+    source.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(points)))
+}
+
+@Composable
+private fun NavigationManeuverBanner(
+    navState: NavigationProgressState,
+    isCardMode: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalDriveOsTheme.current
+    val bg = if (theme.isDark) Color(0xE812161D) else Color(0xF2FFFFFF)
+    val step = navState.currentStep
+    val headline = when {
+        navState.hasArrived -> "Você chegou ao destino"
+        navState.isRecalculating -> "Recalculando rota..."
+        step != null -> step.instructionPtBr
+        else -> navState.activeRoute?.destinationName.orEmpty()
+    }
+    val distanceLabel = formatNavDistance(navState.distanceToNextManeuverMeters)
+    val etaMin = (navState.remainingDurationSeconds / 60).coerceAtLeast(1)
+    val remLabel = formatNavDistance(navState.remainingDistanceMeters)
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        border = BorderStroke(1.dp, theme.palette.border)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = if (isCardMode) 8.dp else 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Navigation,
+                contentDescription = null,
+                tint = theme.accent,
+                modifier = Modifier.size(if (isCardMode) 20.dp else 24.dp)
+            )
+            Column(modifier = Modifier.weight(1f, fill = false)) {
+                Text(
+                    text = if (navState.hasArrived || navState.isRecalculating) headline else "$distanceLabel • $headline",
+                    color = theme.palette.textPrimary,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (isCardMode) 13.sp else 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!navState.hasArrived) {
+                    Text(
+                        text = "$remLabel restantes • ~$etaMin min",
+                        color = theme.palette.textSecondary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatNavDistance(meters: Int): String = when {
+    meters >= 1000 -> String.format(java.util.Locale.US, "%.1f km", meters / 1000.0).replace('.', ',')
+    meters >= 100 -> "${(meters / 10) * 10} m"
+    else -> "${meters.coerceAtLeast(0)} m"
 }
 
 private fun ensureRadarLayer(style: Style, isDark: Boolean, accent: Color) {

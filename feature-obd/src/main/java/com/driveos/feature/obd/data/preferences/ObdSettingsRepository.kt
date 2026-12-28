@@ -13,12 +13,15 @@ import com.driveos.core.telemetry.SpeedSourcePreference
 import com.driveos.feature.obd.domain.model.AlertType
 import com.driveos.feature.obd.domain.model.DashboardLayoutPreset
 import com.driveos.feature.obd.domain.model.TripSnapshot
+import com.driveos.feature.obd.domain.model.TripSummaryRecord
 import com.driveos.feature.obd.obd.model.ObdPidCatalog
 import com.driveos.feature.obd.obd.model.ObdPidId
 import com.driveos.feature.obd.obd.model.SimulatorScenario
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val Context.obdDataStore: DataStore<Preferences> by preferencesDataStore(name = "driveos_obd_prefs")
 
@@ -50,6 +53,7 @@ class ObdSettingsRepository(private val context: Context) {
         val TRIP_MAX_COOLANT = doublePreferencesKey("trip_max_coolant")
         val TRIP_HAS_MAX_COOLANT = booleanPreferencesKey("trip_has_max_coolant")
         val TRIP_UPDATED_MS = longPreferencesKey("trip_updated_ms")
+        val TRIP_HISTORY_JSON = stringPreferencesKey("trip_history_json")
     }
 
     val settingsFlow: Flow<ObdSettings> = context.obdDataStore.data.map { prefs ->
@@ -89,7 +93,8 @@ class ObdSettingsRepository(private val context: Context) {
             simulatorEnabled = prefs[Keys.SIMULATOR_ENABLED] ?: false,
             simulatorScenario = scenario,
             speedSourcePreference = speedSourcePreference,
-            savedTripSnapshot = tripSnapshot
+            savedTripSnapshot = tripSnapshot,
+            tripHistory = decodeTripHistory(prefs[Keys.TRIP_HISTORY_JSON])
         )
     }
 
@@ -233,6 +238,71 @@ class ObdSettingsRepository(private val context: Context) {
             }
             it[Keys.TRIP_UPDATED_MS] = snapshot.lastUpdatedEpochMs
         }
+    }
+
+    suspend fun appendTripSummary(summary: TripSummaryRecord, maxItems: Int = 5) {
+        context.obdDataStore.edit { prefs ->
+            val current = decodeTripHistory(prefs[Keys.TRIP_HISTORY_JSON])
+            val updated = (listOf(summary) + current.filterNot { it.id == summary.id })
+                .take(maxItems.coerceAtLeast(1))
+            prefs[Keys.TRIP_HISTORY_JSON] = encodeTripHistory(updated)
+        }
+    }
+
+    suspend fun clearTripHistory() {
+        context.obdDataStore.edit { it.remove(Keys.TRIP_HISTORY_JSON) }
+    }
+
+    private fun encodeTripHistory(items: List<TripSummaryRecord>): String {
+        val array = JSONArray()
+        items.forEach { item ->
+            val obj = JSONObject().apply {
+                put("id", item.id)
+                put("endedAtEpochMs", item.endedAtEpochMs)
+                put("distanceKm", item.distanceKm)
+                put("elapsedSeconds", item.elapsedSeconds)
+                put("movingSeconds", item.movingSeconds)
+                put("averageSpeedKmh", item.averageSpeedKmh)
+                put("maxSpeedKmh", item.maxSpeedKmh)
+                if (item.averageKmPerL != null) put("averageKmPerL", item.averageKmPerL)
+                if (item.maxCoolantC != null) put("maxCoolantC", item.maxCoolantC)
+            }
+            array.put(obj)
+        }
+        return array.toString()
+    }
+
+    private fun decodeTripHistory(raw: String?): List<TripSummaryRecord> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    add(
+                        TripSummaryRecord(
+                            id = obj.optLong("id", 0L),
+                            endedAtEpochMs = obj.optLong("endedAtEpochMs", 0L),
+                            distanceKm = obj.optDouble("distanceKm", 0.0),
+                            elapsedSeconds = obj.optDouble("elapsedSeconds", 0.0),
+                            movingSeconds = obj.optDouble("movingSeconds", 0.0),
+                            averageSpeedKmh = obj.optDouble("averageSpeedKmh", 0.0),
+                            maxSpeedKmh = obj.optDouble("maxSpeedKmh", 0.0),
+                            averageKmPerL = if (obj.has("averageKmPerL") && !obj.isNull("averageKmPerL")) {
+                                obj.optDouble("averageKmPerL")
+                            } else {
+                                null
+                            },
+                            maxCoolantC = if (obj.has("maxCoolantC") && !obj.isNull("maxCoolantC")) {
+                                obj.optDouble("maxCoolantC")
+                            } else {
+                                null
+                            }
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 
     private fun encodeSlots(slots: List<ObdPidId>): String = slots.joinToString(",") { it.name }

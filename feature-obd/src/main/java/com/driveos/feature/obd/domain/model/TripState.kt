@@ -40,3 +40,31 @@ data class TripSnapshot(
     val maxCoolantC: Double? = null,
     val lastUpdatedEpochMs: Long = 0L
 )
+
+data class TripSummaryRecord(
+    val id: Long,
+    val endedAtEpochMs: Long,
+    val distanceKm: Double,
+    val elapsedSeconds: Double,
+    val movingSeconds: Double,
+    val averageSpeedKmh: Double,
+    val maxSpeedKmh: Double,
+    val averageKmPerL: Double?,
+    val maxCoolantC: Double?
+)
+
+fun TripState.toSummaryRecordOrNull(endedAtEpochMs: Long): TripSummaryRecord? {
+    val meaningful = distanceKm >= 0.3 || (distanceKm >= 0.1 && elapsedSeconds >= 60.0)
+    if (!meaningful) return null
+    return TripSummaryRecord(
+        id = if (lastUpdatedEpochMs > 0L) lastUpdatedEpochMs else endedAtEpochMs,
+        endedAtEpochMs = endedAtEpochMs,
+        distanceKm = distanceKm,
+        elapsedSeconds = elapsedSeconds,
+        movingSeconds = movingSeconds,
+        averageSpeedKmh = averageSpeedKmh,
+        maxSpeedKmh = maxSpeedKmh,
+        averageKmPerL = averageKmPerL,
+        maxCoolantC = maxCoolantC
+    )
+}

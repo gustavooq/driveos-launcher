@@ -17,6 +17,7 @@ import com.driveos.feature.obd.service.AlertOverlayController
 import com.driveos.feature.obd.service.ObdCoordinatorHost
 import com.driveos.feature.obd.service.ObdRuntimeCoordinator
 import com.driveos.launcher.data.license.LicenseRepository
+import com.driveos.launcher.data.license.SupabaseRemoteLicenseClient
 
 class DriveOsApplication :
     Application(),
@@ -73,7 +74,13 @@ class DriveOsApplication :
         )
         // MapLibre is NEVER initialized here — strictly lazy inside MonochromeMapSurface.
         gpsSettingsRepository = GpsSettingsRepository(this)
-        licenseRepository = LicenseRepository(this)
+        licenseRepository = LicenseRepository(
+            context = this,
+            remoteClient = SupabaseRemoteLicenseClient(
+                endpointUrl = BuildConfig.LICENSE_API_URL,
+                apiKey = BuildConfig.LICENSE_API_KEY
+            )
+        )
         gpsCoordinator = GpsFeatureCoordinator(
             context = this,
             settingsRepository = gpsSettingsRepository

@@ -46,7 +46,10 @@ import com.driveos.core.ui.components.OemSegmentedControl
 import com.driveos.core.ui.components.OemStatusBadge
 import com.driveos.core.ui.theme.LocalDriveOsTheme
 import com.driveos.feature.obd.domain.model.FuelEstimationMethod
+import com.driveos.feature.obd.domain.model.TripSummaryRecord
 import com.driveos.feature.obd.ui.ObdUiState
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -54,6 +57,7 @@ fun ObdTripContent(
     uiState: ObdUiState,
     onSelectFuel: (FuelType) -> Unit,
     onResetTrip: () -> Unit,
+    onClearHistory: () -> Unit,
     onOpenObdSettings: () -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
@@ -225,6 +229,15 @@ fun ObdTripContent(
             }
         }
 
+        // Resumo da última viagem & histórico (dedicado na aba OBD-II, sem interromper a Home)
+        val tripHistory = uiState.settings.tripHistory
+        if (tripHistory.isNotEmpty()) {
+            TripSummaryHistoryCard(
+                history = tripHistory,
+                onClearHistory = onClearHistory
+            )
+        }
+
         // Footer actions
         Row(
             modifier = Modifier
@@ -343,5 +356,149 @@ private fun formatDuration(totalSeconds: Double): String {
         String.format(Locale.US, "%dh%02d", h, m)
     } else {
         String.format(Locale.US, "%02d:%02d", m, s)
+    }
+}
+
+@Composable
+private fun TripSummaryHistoryCard(
+    history: List<TripSummaryRecord>,
+    onClearHistory: () -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+    val latest = history.first()
+    val dateFmt = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
+
+    OemCard(contentPadding = PaddingValues(16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "RESUMO DA ÚLTIMA VIAGEM",
+                    color = palette.textSecondary,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.8.sp
+                )
+                Text(
+                    text = "Encerrada em ${dateFmt.format(Date(latest.endedAtEpochMs))}",
+                    color = palette.textTertiary,
+                    fontFamily = theme.uiFont,
+                    fontSize = 11.sp
+                )
+            }
+            TextButton(onClick = onClearHistory) {
+                Text(
+                    text = "Limpar histórico",
+                    color = palette.textSecondary,
+                    fontFamily = theme.uiFont,
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            TripSummaryStatCell(
+                label = "DISTÂNCIA",
+                value = "${formatDec(latest.distanceKm, 1)} km",
+                modifier = Modifier.weight(1f)
+            )
+            TripSummaryStatCell(
+                label = "TEMPO",
+                value = formatDuration(latest.elapsedSeconds),
+                modifier = Modifier.weight(1f)
+            )
+            TripSummaryStatCell(
+                label = "VEL. MÉDIA / MÁX",
+                value = "${latest.averageSpeedKmh.toInt()} / ${latest.maxSpeedKmh.toInt()} km/h",
+                modifier = Modifier.weight(1.2f)
+            )
+            TripSummaryStatCell(
+                label = "MÉDIA / ÁGUA MÁX",
+                value = "${latest.averageKmPerL?.let { "${formatDec(it, 1)} km/L" } ?: "--"} • ${latest.maxCoolantC?.toInt()?.let { "${it}°C" } ?: "--"}",
+                modifier = Modifier.weight(1.3f)
+            )
+        }
+
+        if (history.size > 1) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "VIAGENS ANTERIORES",
+                color = palette.textTertiary,
+                fontFamily = theme.uiFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 10.sp,
+                letterSpacing = 0.7.sp
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                history.drop(1).forEach { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(palette.surfaceElevated)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = dateFmt.format(Date(item.endedAtEpochMs)),
+                            color = palette.textSecondary,
+                            fontFamily = theme.uiFont,
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            text = "${formatDec(item.distanceKm, 1)} km • ${formatDuration(item.elapsedSeconds)} • Méd ${item.averageSpeedKmh.toInt()} km/h • Máx ${item.maxSpeedKmh.toInt()} km/h",
+                            color = palette.textPrimary,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TripSummaryStatCell(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.surfaceElevated)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = label,
+            color = palette.textTertiary,
+            fontFamily = theme.uiFont,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 10.sp
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = value,
+            color = palette.textPrimary,
+            fontFamily = theme.uiFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp
+        )
     }
 }

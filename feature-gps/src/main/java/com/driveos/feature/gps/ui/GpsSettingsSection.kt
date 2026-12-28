@@ -46,6 +46,7 @@ import com.driveos.core.ui.theme.LocalDriveOsTheme
 import com.driveos.feature.gps.coordinator.GpsFeatureCoordinator
 import com.driveos.feature.gps.data.preferences.GpsSettings
 import com.driveos.feature.gps.domain.radar.RadarImportMode
+import com.driveos.feature.gps.domain.routing.NavigationSoundPack
 
 @Composable
 fun GpsSettingsSection(
@@ -173,6 +174,30 @@ fun GpsSettingsSection(
                 },
                 onSelect = { coordinator.setRadarSoundMode(it) },
                 fillWidth = true
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = "Áudio da navegação (rotas)",
+                color = palette.textPrimary,
+                fontFamily = theme.uiFont,
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OemSegmentedControl(
+                options = NavigationSoundPack.entries,
+                selected = settings.navigationSoundPack,
+                labelProvider = { it.label },
+                onSelect = { coordinator.setNavigationSoundPack(it) },
+                fillWidth = true
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Sons curtos de aviso como padrão. Pacotes de voz personalizados poderão ser trocados aqui futuramente.",
+                color = palette.textSecondary,
+                fontFamily = theme.uiFont,
+                fontSize = 12.sp
             )
         }
 

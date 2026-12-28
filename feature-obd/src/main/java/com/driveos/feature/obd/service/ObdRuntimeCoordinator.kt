@@ -18,6 +18,7 @@ import com.driveos.feature.obd.domain.model.AlertSeverity
 import com.driveos.feature.obd.domain.model.AlertType
 import com.driveos.feature.obd.domain.model.DtcScanResult
 import com.driveos.feature.obd.domain.model.TripState
+import com.driveos.feature.obd.domain.model.toSummaryRecordOrNull
 import com.driveos.feature.obd.domain.trip.TripComputerEngine
 import com.driveos.feature.obd.obd.model.ConnectionState
 import com.driveos.feature.obd.obd.model.ElmDeviceInfo
@@ -77,6 +78,7 @@ class ObdRuntimeCoordinator(
     private val alertEngine = SmartAlertEngine()
     private val lifecycleLock = Any()
     private val tripLock = Any()
+    private var lastArchivedTripUpdatedMs: Long = 0L
     private val alertLock = Any()
     private val wakeReconnectPolicy = ObdWakeReconnectPolicy()
     private val monotonicClockMs: () -> Long = { SystemClock.elapsedRealtime() }
@@ -344,10 +346,34 @@ class ObdRuntimeCoordinator(
 
     fun resetTrip() {
         val now = System.currentTimeMillis()
+        archiveTripSummaryIfMeaningful(now)
         _tripState.value = synchronized(tripLock) { tripEngine.reset(now) }
         synchronized(alertLock) { alertEngine.resetTripSilences() }
         _activeAlerts.value = _activeAlerts.value.map { it.copy(isSilenced = false) }
         persistTripSnapshotNow()
+    }
+
+    fun clearTripHistory() {
+        scope.launch {
+            runCatching { settingsRepository.clearTripHistory() }
+        }
+    }
+
+    private fun archiveTripSummaryIfMeaningful(nowMs: Long) {
+        val summary = synchronized(tripLock) {
+            val current = tripEngine.currentState
+            if (current.lastUpdatedEpochMs > 0L && current.lastUpdatedEpochMs == lastArchivedTripUpdatedMs) {
+                return@synchronized null
+            }
+            val candidate = current.toSummaryRecordOrNull(endedAtEpochMs = nowMs)
+            if (candidate != null && current.lastUpdatedEpochMs > 0L) {
+                lastArchivedTripUpdatedMs = current.lastUpdatedEpochMs
+            }
+            candidate
+        } ?: return
+        scope.launch {
+            runCatching { settingsRepository.appendTripSummary(summary) }
+        }
     }
 
     fun silenceAlert(type: AlertType) {
@@ -835,7 +861,9 @@ class ObdRuntimeCoordinator(
     }
 
     private fun pauseTripAndClearRuntime() {
+        val now = System.currentTimeMillis()
         synchronized(tripLock) { tripEngine.pauseSampling() }
+        archiveTripSummaryIfMeaningful(now)
         persistTripSnapshotNow()
         synchronized(alertLock) { alertEngine.clearAll() }
         _activeAlerts.value = emptyList()

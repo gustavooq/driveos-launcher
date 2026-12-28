@@ -102,6 +102,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -3709,14 +3710,6 @@ private fun LicenseSheet(
                         fontFamily = theme.uiFont,
                         fontSize = 13.sp
                     )
-                    if (!licenseState.maskedKey.isNullOrBlank()) {
-                        Text(
-                            text = "Chave ativa: ${licenseState.maskedKey}",
-                            color = palette.textSecondary,
-                            fontFamily = theme.uiFont,
-                            fontSize = 12.sp
-                        )
-                    }
                     Spacer(modifier = Modifier.height(4.dp))
                     OutlinedButton(
                         onClick = {
@@ -3748,6 +3741,7 @@ private fun LicenseSheet(
                             feedbackMessage = null
                         },
                         singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
                         label = { Text("Chave de licença") },
                         placeholder = { Text("Digite sua chave PRO") },
                         modifier = Modifier.fillMaxWidth(),

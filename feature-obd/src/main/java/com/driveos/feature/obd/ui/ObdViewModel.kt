@@ -198,7 +198,12 @@ class ObdViewModel(application: Application) : AndroidViewModel(application) {
     // Trip & Quick Flex Fuel Switch
     fun resetTrip() {
         coordinator.resetTrip()
-        postFeedback("Viagem zerada.")
+        postFeedback("Viagem salva no resumo e zerada.")
+    }
+
+    fun clearTripHistory() {
+        coordinator.clearTripHistory()
+        postFeedback("Histórico de viagens limpo.")
     }
 
     fun setFuelTypeQuick(fuelType: FuelType) {

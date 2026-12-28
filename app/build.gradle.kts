@@ -1,8 +1,21 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.isFile) f.inputStream().use { load(it) }
+}
+val licenseApiUrl: String = (project.findProperty("DRIVEOS_LICENSE_API_URL") as? String)
+    ?: localProps.getProperty("DRIVEOS_LICENSE_API_URL")
+    ?: ""
+val licenseApiKey: String = (project.findProperty("DRIVEOS_LICENSE_API_KEY") as? String)
+    ?: localProps.getProperty("DRIVEOS_LICENSE_API_KEY")
+    ?: ""
 
 android {
     namespace = "com.driveos.launcher"
@@ -20,6 +33,9 @@ android {
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
+
+        buildConfigField("String", "LICENSE_API_URL", "\"${licenseApiUrl.replace("\"", "\\\"")}\"")
+        buildConfigField("String", "LICENSE_API_KEY", "\"${licenseApiKey.replace("\"", "\\\"")}\"")
     }
 
     buildTypes {
@@ -45,6 +61,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

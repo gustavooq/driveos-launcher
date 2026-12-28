@@ -4,6 +4,7 @@ import com.driveos.core.telemetry.SpeedSourcePreference
 import com.driveos.feature.obd.domain.model.AlertType
 import com.driveos.feature.obd.domain.model.DashboardLayoutPreset
 import com.driveos.feature.obd.domain.model.TripSnapshot
+import com.driveos.feature.obd.domain.model.TripSummaryRecord
 import com.driveos.feature.obd.obd.model.ObdPidId
 import com.driveos.feature.obd.obd.model.SimulatorScenario
 
@@ -23,7 +24,8 @@ data class ObdSettings(
     val simulatorEnabled: Boolean = false,
     val simulatorScenario: SimulatorScenario = SimulatorScenario.NORMAL_DRIVE,
     val speedSourcePreference: SpeedSourcePreference = SpeedSourcePreference.AUTO_OBD_FIRST,
-    val savedTripSnapshot: TripSnapshot = TripSnapshot()
+    val savedTripSnapshot: TripSnapshot = TripSnapshot(),
+    val tripHistory: List<TripSummaryRecord> = emptyList()
 ) {
     fun slotsFor(preset: DashboardLayoutPreset): List<ObdPidId> = when (preset) {
         DashboardLayoutPreset.CLUSTER -> clusterSlots

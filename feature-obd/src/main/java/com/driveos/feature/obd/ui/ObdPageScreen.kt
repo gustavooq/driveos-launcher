@@ -129,6 +129,7 @@ fun ObdPageScreen(
                         uiState = uiState,
                         onSelectFuel = viewModel::setFuelTypeQuick,
                         onResetTrip = viewModel::resetTrip,
+                        onClearHistory = viewModel::clearTripHistory,
                         onOpenObdSettings = onOpenObdSettings
                     )
                     ObdSubTab.DIAGNOSTICS -> ObdDiagnosticsContent(

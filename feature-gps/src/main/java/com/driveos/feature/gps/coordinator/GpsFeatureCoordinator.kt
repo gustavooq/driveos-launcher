@@ -9,15 +9,25 @@ import com.driveos.feature.gps.data.preferences.GpsSettings
 import com.driveos.feature.gps.data.preferences.GpsSettingsRepository
 import com.driveos.feature.gps.data.radar.HybridRadarRepository
 import com.driveos.feature.gps.data.radar.OverpassRadarUpdater
+import com.driveos.feature.gps.data.routing.AddressSearchClient
+import com.driveos.feature.gps.data.routing.OsrmRoutingClient
 import com.driveos.feature.gps.domain.radar.RadarDatabaseStatus
 import com.driveos.feature.gps.domain.radar.RadarImportMode
 import com.driveos.feature.gps.domain.radar.RadarImportValidationResult
 import com.driveos.feature.gps.domain.radar.RadarPoint
 import com.driveos.feature.gps.domain.radar.RadarProximityEngine
+import com.driveos.feature.gps.domain.routing.GeoPoint
+import com.driveos.feature.gps.domain.routing.NavigationProgressState
+import com.driveos.feature.gps.domain.routing.NavigationSoundPack
+import com.driveos.feature.gps.domain.routing.PlaceSearchResult
+import com.driveos.feature.gps.domain.routing.RouteProgressEngine
+import com.driveos.feature.gps.service.AlertToneNavigationAudioProvider
 import com.driveos.feature.gps.service.HardwareTierDetector
+import com.driveos.feature.gps.service.NavigationAudioProvider
 import com.driveos.feature.gps.service.RadarAlertAudioPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -50,6 +60,9 @@ class GpsFeatureCoordinator(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val audioPlayer = RadarAlertAudioPlayer(context)
+    private val navigationAudioProvider: NavigationAudioProvider = AlertToneNavigationAudioProvider(context)
+    private val routeProgressEngine = RouteProgressEngine()
+    private var routingJob: Job? = null
 
     val settings: StateFlow<GpsSettings> = settingsRepository.settingsFlow.stateIn(
         scope = scope,
@@ -72,6 +85,9 @@ class GpsFeatureCoordinator(
     private val _isOfflineFallback = MutableStateFlow(false)
     val isOfflineFallback: StateFlow<Boolean> = _isOfflineFallback.asStateFlow()
 
+    private val _navigationState = MutableStateFlow(NavigationProgressState())
+    val navigationState: StateFlow<NavigationProgressState> = _navigationState.asStateFlow()
+
     @Volatile
     private var activeRadars: List<RadarPoint> = emptyList()
 
@@ -87,6 +103,93 @@ class GpsFeatureCoordinator(
     fun onLocationUpdate(snapshot: LocationSnapshot) {
         _latestLocation.value = snapshot
         recomputeTelemetry()
+        updateActiveRouteProgress(snapshot)
+    }
+
+    suspend fun searchAddress(query: String): Result<List<PlaceSearchResult>> {
+        val loc = _latestLocation.value
+        return AddressSearchClient.search(
+            query = query,
+            biasLat = if (loc.hasFix) loc.latitude else null,
+            biasLng = if (loc.hasFix) loc.longitude else null
+        )
+    }
+
+    fun startRouteTo(place: PlaceSearchResult) {
+        startRouteTo(place.displayName, place.lat, place.lng)
+    }
+
+    fun startRouteTo(destinationName: String, destLat: Double, destLng: Double) {
+        val loc = _latestLocation.value
+        val origin = if (loc.hasFix) {
+            GeoPoint(loc.latitude, loc.longitude)
+        } else {
+            _navigationState.update {
+                it.copy(lastError = "Aguardando sinal GPS para calcular a rota.")
+            }
+            return
+        }
+        val dest = GeoPoint(destLat, destLng)
+        requestRouteFetch(origin, dest, destinationName, isRecalculation = false)
+    }
+
+    fun cancelRoute() {
+        routingJob?.cancel()
+        routingJob = null
+        _navigationState.value = routeProgressEngine.clearRoute()
+    }
+
+    fun setNavigationSoundPack(pack: NavigationSoundPack) {
+        scope.launch { settingsRepository.setNavigationSoundPack(pack) }
+    }
+
+    private fun requestRouteFetch(
+        origin: GeoPoint,
+        destination: GeoPoint,
+        destinationName: String,
+        isRecalculation: Boolean
+    ) {
+        routingJob?.cancel()
+        _navigationState.update {
+            it.copy(isRecalculating = true, lastError = null)
+        }
+        routingJob = scope.launch {
+            val result = OsrmRoutingClient.fetchRoute(origin, destination, destinationName)
+            result.onSuccess { route ->
+                _navigationState.value = routeProgressEngine.setRoute(route, System.currentTimeMillis())
+            }.onFailure { err ->
+                _navigationState.update { current ->
+                    current.copy(
+                        isRecalculating = false,
+                        lastError = if (isRecalculation) {
+                            "Recálculo falhou — mantendo rota atual."
+                        } else {
+                            err.message ?: "Não foi possível traçar a rota agora."
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun updateActiveRouteProgress(location: LocationSnapshot) {
+        val current = _navigationState.value
+        val activeRoute = current.activeRoute ?: return
+        val tick = routeProgressEngine.onLocation(location, System.currentTimeMillis())
+        _navigationState.value = tick.state.copy(
+            isRecalculating = tick.state.isRecalculating || (routingJob?.isActive == true)
+        )
+        tick.audioCue?.let { cue ->
+            navigationAudioProvider.playCue(cue, settings.value.navigationSoundPack)
+        }
+        if (tick.shouldRecalculate && location.hasFix && routingJob?.isActive != true) {
+            requestRouteFetch(
+                origin = GeoPoint(location.latitude, location.longitude),
+                destination = activeRoute.destination,
+                destinationName = activeRoute.destinationName,
+                isRecalculation = true
+            )
+        }
     }
 
     fun setOfflineFallback(offline: Boolean) {
