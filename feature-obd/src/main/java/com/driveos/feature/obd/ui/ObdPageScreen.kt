@@ -128,6 +128,7 @@ fun ObdPageScreen(
                     ObdSubTab.TRIP -> ObdTripContent(
                         uiState = uiState,
                         onSelectFuel = viewModel::setFuelTypeQuick,
+                        onResetAverageSpeed = viewModel::resetAverageSpeed,
                         onResetTrip = viewModel::resetTrip,
                         onClearHistory = viewModel::clearTripHistory,
                         onOpenObdSettings = onOpenObdSettings

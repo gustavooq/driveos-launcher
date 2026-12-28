@@ -27,6 +27,7 @@ class VehicleProfileRepository(private val context: Context) {
         val WELCOME_ENABLED = booleanPreferencesKey("welcome_enabled")
         val VEHICLE_RETURN_DELAY_SEC = intPreferencesKey("vehicle_return_delay_sec")
         val DISPLACEMENT_LITERS = doublePreferencesKey("displacement_liters")
+        val TANK_CAPACITY_LITERS = doublePreferencesKey("tank_capacity_liters")
         val FUEL_TYPE = stringPreferencesKey("fuel_type")
         val FUEL_CALIBRATION_PCT = intPreferencesKey("fuel_calibration_pct")
         val VOLUMETRIC_EFFICIENCY = doublePreferencesKey("volumetric_efficiency")
@@ -74,6 +75,7 @@ class VehicleProfileRepository(private val context: Context) {
 
     suspend fun updateMechanical(
         displacementLiters: Double? = null,
+        tankCapacityLiters: Double? = null,
         fuelType: FuelType? = null,
         fuelCalibrationPercent: Int? = null,
         volumetricEfficiency: Double? = null,
@@ -86,6 +88,7 @@ class VehicleProfileRepository(private val context: Context) {
             val current = decode(prefs)
             val merged = current.copy(
                 displacementLiters = displacementLiters ?: current.displacementLiters,
+                tankCapacityLiters = tankCapacityLiters ?: current.tankCapacityLiters,
                 fuelType = fuelType ?: current.fuelType,
                 fuelCalibrationPercent = fuelCalibrationPercent ?: current.fuelCalibrationPercent,
                 volumetricEfficiency = volumetricEfficiency ?: current.volumetricEfficiency,
@@ -96,6 +99,7 @@ class VehicleProfileRepository(private val context: Context) {
             ).sanitized()
 
             prefs[Keys.DISPLACEMENT_LITERS] = merged.displacementLiters
+            prefs[Keys.TANK_CAPACITY_LITERS] = merged.tankCapacityLiters
             prefs[Keys.FUEL_TYPE] = merged.fuelType.name
             prefs[Keys.FUEL_CALIBRATION_PCT] = merged.fuelCalibrationPercent
             prefs[Keys.VOLUMETRIC_EFFICIENCY] = merged.volumetricEfficiency
@@ -141,6 +145,7 @@ class VehicleProfileRepository(private val context: Context) {
             prefs[Keys.WELCOME_ENABLED] = clean.welcomeEnabled
             prefs[Keys.VEHICLE_RETURN_DELAY_SEC] = clean.vehicleReturnDelaySeconds
             prefs[Keys.DISPLACEMENT_LITERS] = clean.displacementLiters
+            prefs[Keys.TANK_CAPACITY_LITERS] = clean.tankCapacityLiters
             prefs[Keys.FUEL_TYPE] = clean.fuelType.name
             prefs[Keys.FUEL_CALIBRATION_PCT] = clean.fuelCalibrationPercent
             prefs[Keys.VOLUMETRIC_EFFICIENCY] = clean.volumetricEfficiency
@@ -161,6 +166,8 @@ class VehicleProfileRepository(private val context: Context) {
             vehicleReturnDelaySeconds = prefs[Keys.VEHICLE_RETURN_DELAY_SEC]
                 ?: UnifiedVehicleProfile.DEFAULT_VEHICLE_RETURN_DELAY_SECONDS,
             displacementLiters = prefs[Keys.DISPLACEMENT_LITERS] ?: 1.6,
+            tankCapacityLiters = prefs[Keys.TANK_CAPACITY_LITERS]
+                ?: UnifiedVehicleProfile.DEFAULT_TANK_CAPACITY_LITERS,
             fuelType = FuelType.fromName(prefs[Keys.FUEL_TYPE]),
             fuelCalibrationPercent = prefs[Keys.FUEL_CALIBRATION_PCT] ?: 100,
             volumetricEfficiency = prefs[Keys.VOLUMETRIC_EFFICIENCY] ?: 0.82,

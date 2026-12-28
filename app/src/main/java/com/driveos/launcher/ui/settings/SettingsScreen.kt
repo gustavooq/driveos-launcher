@@ -211,7 +211,8 @@ fun SettingsScreen(
         coolantWarningC: Int?,
         coolantCriticalC: Int?,
         coldEngineRpmLimit: Int?,
-        redlineRpm: Int?
+        redlineRpm: Int?,
+        tankCapacityLiters: Double?
     ) -> Unit,
     onDrivingModeBlockPopupsChange: (Boolean) -> Unit,
     onOpenMapsNotificationSettings: () -> Unit,
@@ -615,17 +616,17 @@ fun SettingsScreen(
                         )
 
                         SettingsTab.OBD -> if (licenseState.isPro) {
-                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                ObdSettingsSection(
-                                    onRequestBluetoothPermission = onRequestBluetoothPermission,
-                                    onRequestNotificationPermission = onRequestNotificationPermission,
-                                    onFeedback = onObdFeedback
-                                )
-                                VehicleMechanicalProfileCard(
-                                    vehicleProfile = vehicleProfile,
-                                    onUpdateVehicleMechanical = onUpdateVehicleMechanical
-                                )
-                            }
+                            ObdSettingsSection(
+                                onRequestBluetoothPermission = onRequestBluetoothPermission,
+                                onRequestNotificationPermission = onRequestNotificationPermission,
+                                onFeedback = onObdFeedback,
+                                motorCalibrationContent = {
+                                    VehicleMechanicalProfileCard(
+                                        vehicleProfile = vehicleProfile,
+                                        onUpdateVehicleMechanical = onUpdateVehicleMechanical
+                                    )
+                                }
+                            )
                         } else {
                             ProFeatureGateCard(
                                 title = "OBD-II Completo",
@@ -726,6 +727,7 @@ fun SettingsScreen(
 
                         SettingsTab.INFO -> InfoSection(
                             isPro = licenseState.isPro,
+                            onOpenLicense = { showLicenseSheet = true },
                             onOpenQuickGuide = { showQuickGuide = true },
                             onOpenUpdates = { showUpdatesSubScreen = true },
                             onOpenBackup = {
@@ -1674,9 +1676,8 @@ private fun VehicleSection(
             }
 
             OemSettingRow(
-                title = "Nome e tela de boas-vindas",
-                subtitle = "Usado também no relatório de diagnóstico OBD-II.",
-                showDivider = false
+                title = "Nome do veículo",
+                subtitle = "Usado na boas-vindas e no relatório OBD-II."
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1693,26 +1694,38 @@ private fun VehicleSection(
                             focusedTextColor = palette.textPrimary,
                             unfocusedTextColor = palette.textPrimary
                         ),
-                        modifier = Modifier.width(136.dp)
+                        modifier = Modifier.width(160.dp)
                     )
                     OutlinedButton(
                         onClick = { onVehicleNameChange(vehicleNameText) },
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, palette.border),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.height(38.dp)
                     ) {
                         Text("Salvar", color = palette.textPrimary, fontSize = 12.sp)
                     }
+                }
+            }
+
+            OemSettingRow(
+                title = "Logo e tela de boas-vindas",
+                subtitle = "Exibe a logo da marca ao ligar a multimídia.",
+                showDivider = false
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedButton(
                         onClick = if (vehicleProfile.brandLogoPath == null) onImportBrandLogoClick else onRemoveBrandLogo,
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, palette.border),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         modifier = Modifier.height(38.dp)
                     ) {
                         Text(
-                            text = if (vehicleProfile.brandLogoPath == null) "Logo" else "Tirar logo",
+                            text = if (vehicleProfile.brandLogoPath == null) "Escolher logo" else "Tirar logo",
                             color = if (vehicleProfile.brandLogoPath == null) palette.textPrimary else palette.critical,
                             fontSize = 12.sp
                         )
@@ -1860,14 +1873,15 @@ private fun VehicleMechanicalProfileCard(
         coolantWarningC: Int?,
         coolantCriticalC: Int?,
         coldEngineRpmLimit: Int?,
-        redlineRpm: Int?
+        redlineRpm: Int?,
+        tankCapacityLiters: Double?
     ) -> Unit
 ) {
     val palette = LocalDriveOsTheme.current.palette
     OemCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
         OemSectionTitle(
             title = "Motor & Calibração (OBD-II / Flex)",
-            subtitle = "Compartilhado com o computador de bordo (MAP/MAF) e os alertas inteligentes."
+            subtitle = "Compartilhado com o computador de bordo (MAP/MAF), autonomia estimada e alertas inteligentes."
         )
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -1876,7 +1890,7 @@ private fun VehicleMechanicalProfileCard(
             selected = vehicleProfile.fuelType,
             labelProvider = { it.label },
             onSelect = { selected ->
-                onUpdateVehicleMechanical(null, selected, null, null, null, null, null, null)
+                onUpdateVehicleMechanical(null, selected, null, null, null, null, null, null, null)
             },
             fillWidth = true
         )
@@ -1888,11 +1902,23 @@ private fun VehicleMechanicalProfileCard(
             valueText = String.format(Locale.US, "%.1f L", vehicleProfile.displacementLiters).replace('.', ','),
             onDecrement = {
                 val next = ((vehicleProfile.displacementLiters * 10).roundToInt() - 1).coerceAtLeast(6) / 10.0
-                onUpdateVehicleMechanical(next, null, null, null, null, null, null, null)
+                onUpdateVehicleMechanical(next, null, null, null, null, null, null, null, null)
             },
             onIncrement = {
                 val next = ((vehicleProfile.displacementLiters * 10).roundToInt() + 1).coerceAtMost(80) / 10.0
-                onUpdateVehicleMechanical(next, null, null, null, null, null, null, null)
+                onUpdateVehicleMechanical(next, null, null, null, null, null, null, null, null)
+            }
+        )
+        ProfileStepperRow(
+            label = "Capacidade do tanque de combustível",
+            valueText = "${vehicleProfile.tankCapacityLiters.roundToInt()} L",
+            onDecrement = {
+                val next = (vehicleProfile.tankCapacityLiters.roundToInt() - 1).coerceAtLeast(20).toDouble()
+                onUpdateVehicleMechanical(null, null, null, null, null, null, null, null, next)
+            },
+            onIncrement = {
+                val next = (vehicleProfile.tankCapacityLiters.roundToInt() + 1).coerceAtMost(120).toDouble()
+                onUpdateVehicleMechanical(null, null, null, null, null, null, null, null, next)
             }
         )
         ProfileStepperRow(
@@ -1900,11 +1926,11 @@ private fun VehicleMechanicalProfileCard(
             valueText = "${vehicleProfile.fuelCalibrationPercent}%",
             onDecrement = {
                 val next = (vehicleProfile.fuelCalibrationPercent - 2).coerceAtLeast(50)
-                onUpdateVehicleMechanical(null, null, next, null, null, null, null, null)
+                onUpdateVehicleMechanical(null, null, next, null, null, null, null, null, null)
             },
             onIncrement = {
                 val next = (vehicleProfile.fuelCalibrationPercent + 2).coerceAtMost(150)
-                onUpdateVehicleMechanical(null, null, next, null, null, null, null, null)
+                onUpdateVehicleMechanical(null, null, next, null, null, null, null, null, null)
             }
         )
         ProfileStepperRow(
@@ -1912,11 +1938,11 @@ private fun VehicleMechanicalProfileCard(
             valueText = "${(vehicleProfile.volumetricEfficiency * 100).roundToInt()}%",
             onDecrement = {
                 val nextPct = ((vehicleProfile.volumetricEfficiency * 100).roundToInt() - 2).coerceAtLeast(40)
-                onUpdateVehicleMechanical(null, null, null, nextPct / 100.0, null, null, null, null)
+                onUpdateVehicleMechanical(null, null, null, nextPct / 100.0, null, null, null, null, null)
             },
             onIncrement = {
                 val nextPct = ((vehicleProfile.volumetricEfficiency * 100).roundToInt() + 2).coerceAtMost(120)
-                onUpdateVehicleMechanical(null, null, null, nextPct / 100.0, null, null, null, null)
+                onUpdateVehicleMechanical(null, null, null, nextPct / 100.0, null, null, null, null, null)
             }
         )
 
@@ -1931,12 +1957,12 @@ private fun VehicleMechanicalProfileCard(
             valueText = "${vehicleProfile.coolantWarningC} °C",
             onDecrement = {
                 val next = (vehicleProfile.coolantWarningC - 1).coerceAtLeast(85)
-                onUpdateVehicleMechanical(null, null, null, null, next, null, null, null)
+                onUpdateVehicleMechanical(null, null, null, null, next, null, null, null, null)
             },
             onIncrement = {
                 val maxWarn = (vehicleProfile.coolantCriticalC - 4).coerceAtLeast(85)
                 val next = (vehicleProfile.coolantWarningC + 1).coerceAtMost(maxWarn)
-                onUpdateVehicleMechanical(null, null, null, null, next, null, null, null)
+                onUpdateVehicleMechanical(null, null, null, null, next, null, null, null, null)
             }
         )
         ProfileStepperRow(
@@ -1945,11 +1971,11 @@ private fun VehicleMechanicalProfileCard(
             onDecrement = {
                 val minCrit = vehicleProfile.coolantWarningC + 4
                 val next = (vehicleProfile.coolantCriticalC - 1).coerceAtLeast(minCrit)
-                onUpdateVehicleMechanical(null, null, null, null, null, next, null, null)
+                onUpdateVehicleMechanical(null, null, null, null, null, next, null, null, null)
             },
             onIncrement = {
                 val next = (vehicleProfile.coolantCriticalC + 1).coerceAtMost(135)
-                onUpdateVehicleMechanical(null, null, null, null, null, next, null, null)
+                onUpdateVehicleMechanical(null, null, null, null, null, next, null, null, null)
             }
         )
         ProfileStepperRow(
@@ -1957,12 +1983,12 @@ private fun VehicleMechanicalProfileCard(
             valueText = "${vehicleProfile.coldEngineRpmLimit} rpm",
             onDecrement = {
                 val next = (vehicleProfile.coldEngineRpmLimit - 250).coerceAtLeast(2000)
-                onUpdateVehicleMechanical(null, null, null, null, null, null, next, null)
+                onUpdateVehicleMechanical(null, null, null, null, null, null, next, null, null)
             },
             onIncrement = {
                 val maxCold = (vehicleProfile.redlineRpm - 500).coerceAtLeast(2000)
                 val next = (vehicleProfile.coldEngineRpmLimit + 250).coerceAtMost(maxCold)
-                onUpdateVehicleMechanical(null, null, null, null, null, null, next, null)
+                onUpdateVehicleMechanical(null, null, null, null, null, null, next, null, null)
             }
         )
         ProfileStepperRow(
@@ -1972,11 +1998,11 @@ private fun VehicleMechanicalProfileCard(
             onDecrement = {
                 val minRedline = maxOf(4000, vehicleProfile.coldEngineRpmLimit + 500)
                 val next = (vehicleProfile.redlineRpm - 500).coerceAtLeast(minRedline)
-                onUpdateVehicleMechanical(null, null, null, null, null, null, null, next)
+                onUpdateVehicleMechanical(null, null, null, null, null, null, null, next, null)
             },
             onIncrement = {
                 val next = (vehicleProfile.redlineRpm + 500).coerceAtMost(9000)
-                onUpdateVehicleMechanical(null, null, null, null, null, null, null, next)
+                onUpdateVehicleMechanical(null, null, null, null, null, null, null, next, null)
             }
         )
     }
@@ -2238,7 +2264,7 @@ private fun ThemesSection(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = "Mais temas em breve",
+                text = "Novos temas de montadoras em breve",
                 color = palette.textSecondary,
                 fontFamily = theme.uiFont,
                 fontWeight = FontWeight.SemiBold,
@@ -2246,7 +2272,7 @@ private fun ThemesSection(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Novos temas e layouts poderão ser adicionados sem alterar suas configurações.",
+                text = "Layouts inspirados em Mercedes, BMW, BYD e VW chegarão nas próximas atualizações.",
                 color = palette.textTertiary,
                 fontFamily = theme.uiFont,
                 fontSize = 13.sp,
@@ -2298,6 +2324,7 @@ private fun OemThemeConfigSection(
 @Composable
 private fun InfoSection(
     isPro: Boolean,
+    onOpenLicense: () -> Unit,
     onOpenQuickGuide: () -> Unit,
     onOpenUpdates: () -> Unit,
     onOpenBackup: () -> Unit,
@@ -2308,6 +2335,66 @@ private fun InfoSection(
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
+
+    OemCard(
+        onClick = onOpenLicense,
+        borderColor = if (isPro) palette.ok.copy(alpha = 0.55f) else theme.accent.copy(alpha = 0.55f),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isPro) palette.ok.copy(alpha = 0.16f) else theme.accentSoft)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = if (isPro) "PRO" else "GRÁTIS",
+                        color = if (isPro) palette.ok else theme.accent,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = if (isPro) "Licença DriveOS PRO ativa" else "Ativar versão PRO",
+                        color = palette.textPrimary,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = if (isPro) {
+                            "OBD-II completo, GPS Nativo com mapas offline e Backup liberados."
+                        } else {
+                            "Toque para inserir sua chave de licença ou adquirir via WhatsApp."
+                        },
+                        color = palette.textSecondary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = palette.textTertiary
+            )
+        }
+    }
+
+    Spacer(modifier = Modifier.height(16.dp))
 
     OemCard(
         onClick = onOpenQuickGuide,

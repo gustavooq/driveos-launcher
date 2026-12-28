@@ -353,6 +353,11 @@ class ObdRuntimeCoordinator(
         persistTripSnapshotNow()
     }
 
+    fun resetAverageSpeed() {
+        val now = System.currentTimeMillis()
+        _tripState.value = synchronized(tripLock) { tripEngine.resetAverageSpeed(now) }
+    }
+
     fun clearTripHistory() {
         scope.launch {
             runCatching { settingsRepository.clearTripHistory() }
@@ -680,10 +685,23 @@ class ObdRuntimeCoordinator(
                                 }
                                 _tripState.value = updatedTrip
 
-                                // Inject derived trip fuel values into snapshot so any slot can display them
+                                // Inject derived trip & tank fuel values into snapshot so any slot can display them
                                 val enrichedValues = valueMap.toMutableMap()
                                 updatedTrip.instantKmPerL?.let { enrichedValues[ObdPidId.INSTANT_FUEL] = it }
                                 updatedTrip.averageKmPerL?.let { enrichedValues[ObdPidId.AVG_FUEL] = it }
+                                val fuelPct = valueMap[ObdPidId.FUEL_LEVEL]
+                                if (fuelPct != null && fuelPct.isFinite()) {
+                                    val clampedPct = fuelPct.coerceIn(0.0, 100.0)
+                                    val liters = (clampedPct / 100.0) * latestVehicleProfile.tankCapacityLiters
+                                    enrichedValues[ObdPidId.FUEL_LEVEL_LITERS] = liters
+                                    val referenceKmPerL = updatedTrip.averageKmPerL
+                                        ?: when (latestVehicleProfile.fuelType) {
+                                            com.driveos.core.telemetry.FuelType.ETHANOL_E100 -> 8.0
+                                            com.driveos.core.telemetry.FuelType.DIESEL -> 13.5
+                                            com.driveos.core.telemetry.FuelType.GASOLINE_E27 -> 11.0
+                                        }
+                                    enrichedValues[ObdPidId.ESTIMATED_RANGE] = (liters * referenceKmPerL).coerceIn(0.0, 1999.0)
+                                }
                                 val finalSnap = newSnap.copy(values = enrichedValues)
                                 _snapshot.value = finalSnap
 

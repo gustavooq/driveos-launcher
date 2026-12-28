@@ -29,7 +29,9 @@ enum class ObdPidId {
     FUEL_RATE,
     AMBIENT_TEMP,
     INSTANT_FUEL,
-    AVG_FUEL
+    AVG_FUEL,
+    FUEL_LEVEL_LITERS,
+    ESTIMATED_RANGE
 }
 
 data class ObdPidDefinition(
@@ -334,6 +336,30 @@ object ObdPidCatalog {
             maxValue = 25.0,
             decimals = 1,
             priority = PidPriority.MEDIUM,
+            isDerived = true
+        ),
+        ObdPidDefinition(
+            id = ObdPidId.FUEL_LEVEL_LITERS,
+            mode01Pid = null,
+            label = "Combustível no Tanque (L)",
+            shortLabel = "Tanque (L)",
+            unit = "L",
+            minValue = 0.0,
+            maxValue = 80.0,
+            decimals = 1,
+            priority = PidPriority.SLOW,
+            isDerived = true
+        ),
+        ObdPidDefinition(
+            id = ObdPidId.ESTIMATED_RANGE,
+            mode01Pid = null,
+            label = "Autonomia Estimada",
+            shortLabel = "Autonomia",
+            unit = "km",
+            minValue = 0.0,
+            maxValue = 900.0,
+            decimals = 0,
+            priority = PidPriority.SLOW,
             isDerived = true
         )
     )

@@ -234,6 +234,7 @@ object DriveOsBackupSerializer {
         put("welcomeEnabled", v.welcomeEnabled)
         put("vehicleReturnDelaySeconds", v.vehicleReturnDelaySeconds)
         put("displacementLiters", v.displacementLiters)
+        put("tankCapacityLiters", v.tankCapacityLiters)
         put("fuelType", v.fuelType.name)
         put("fuelCalibrationPercent", v.fuelCalibrationPercent)
         put("volumetricEfficiency", v.volumetricEfficiency)
@@ -254,6 +255,10 @@ object DriveOsBackupSerializer {
             UnifiedVehicleProfile.DEFAULT_VEHICLE_RETURN_DELAY_SECONDS
         ),
         displacementLiters = obj.optDouble("displacementLiters", 1.6),
+        tankCapacityLiters = obj.optDouble(
+            "tankCapacityLiters",
+            UnifiedVehicleProfile.DEFAULT_TANK_CAPACITY_LITERS
+        ),
         fuelType = FuelType.fromName(obj.optString("fuelType", FuelType.GASOLINE_E27.name)),
         fuelCalibrationPercent = obj.optInt("fuelCalibrationPercent", 100),
         volumetricEfficiency = obj.optDouble("volumetricEfficiency", 0.82),
@@ -313,6 +318,8 @@ object DriveOsBackupSerializer {
 
     private fun encodeGps(g: GpsSettings): JSONObject = JSONObject().apply {
         put("nativeGpsEnabled", g.nativeGpsEnabled)
+        put("homeCardCleanMode", g.homeCardCleanMode)
+        put("radarAlertsEnabled", g.radarAlertsEnabled)
         put("performanceProfile", g.performanceProfile.id)
         put("radarAlertDistanceMeters", g.radarAlertDistanceMeters)
         put("radarSoundMode", g.radarSoundMode.id)
@@ -326,6 +333,8 @@ object DriveOsBackupSerializer {
         val rawCache = obj.optInt("offlineCacheMaxMb", 150)
         return GpsSettings(
             nativeGpsEnabled = obj.optBoolean("nativeGpsEnabled", false),
+            homeCardCleanMode = obj.optBoolean("homeCardCleanMode", false),
+            radarAlertsEnabled = obj.optBoolean("radarAlertsEnabled", true),
             performanceProfile = GpsPerformanceProfile.fromId(obj.optString("performanceProfile")),
             radarAlertDistanceMeters = if (rawDist in GpsSettings.ALLOWED_ALERT_DISTANCES) rawDist else 500,
             radarSoundMode = RadarSoundMode.fromId(obj.optString("radarSoundMode")),

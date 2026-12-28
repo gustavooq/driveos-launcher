@@ -77,6 +77,7 @@ class DriveOsBackupSerializerTest {
                 welcomeEnabled = false,
                 vehicleReturnDelaySeconds = 30,
                 displacementLiters = 1.5,
+                tankCapacityLiters = 58.0,
                 fuelType = FuelType.ETHANOL_E100,
                 fuelCalibrationPercent = 104,
                 volumetricEfficiency = 0.86,
@@ -101,6 +102,8 @@ class DriveOsBackupSerializerTest {
             ),
             gps = GpsSettings(
                 nativeGpsEnabled = true,
+                homeCardCleanMode = true,
+                radarAlertsEnabled = false,
                 performanceProfile = GpsPerformanceProfile.BALANCED_30FPS,
                 radarAlertDistanceMeters = 800,
                 radarSoundMode = RadarSoundMode.ALWAYS,
@@ -133,6 +136,7 @@ class DriveOsBackupSerializerTest {
         assertEquals(original.vehicle.name, parsed.vehicle.name)
         assertEquals(original.vehicle.vehicleReturnDelaySeconds, parsed.vehicle.vehicleReturnDelaySeconds)
         assertEquals(original.vehicle.displacementLiters, parsed.vehicle.displacementLiters, 0.001)
+        assertEquals(original.vehicle.tankCapacityLiters, parsed.vehicle.tankCapacityLiters, 0.001)
         assertEquals(original.vehicle.fuelType, parsed.vehicle.fuelType)
         assertEquals(original.vehicle.coolantWarningC, parsed.vehicle.coolantWarningC)
 
@@ -143,6 +147,8 @@ class DriveOsBackupSerializerTest {
         assertEquals(original.obd.speedSourcePreference, parsed.obd.speedSourcePreference)
 
         assertEquals(original.gps.nativeGpsEnabled, parsed.gps.nativeGpsEnabled)
+        assertEquals(original.gps.homeCardCleanMode, parsed.gps.homeCardCleanMode)
+        assertEquals(original.gps.radarAlertsEnabled, parsed.gps.radarAlertsEnabled)
         assertEquals(original.gps.performanceProfile, parsed.gps.performanceProfile)
         assertEquals(original.gps.radarAlertDistanceMeters, parsed.gps.radarAlertDistanceMeters)
         assertEquals(original.gps.radarSoundMode, parsed.gps.radarSoundMode)

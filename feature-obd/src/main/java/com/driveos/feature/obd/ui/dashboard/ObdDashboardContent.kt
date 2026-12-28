@@ -745,6 +745,16 @@ private fun resolveMetricAccent(pidId: ObdPidId, value: Double?, profile: Unifie
             value >= profile.redlineRpm * 0.78 -> palette.warning
             else -> theme.accent
         }
+        ObdPidId.FUEL_LEVEL_LITERS -> when {
+            value < 7.0 -> palette.critical
+            value < 12.0 -> palette.warning
+            else -> palette.ok
+        }
+        ObdPidId.ESTIMATED_RANGE -> when {
+            value < 60.0 -> palette.critical
+            value < 110.0 -> palette.warning
+            else -> palette.ok
+        }
         else -> theme.accent
     }
 }

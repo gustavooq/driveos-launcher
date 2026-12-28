@@ -406,22 +406,75 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun navigateHome(onMissingAddress: () -> Unit) {
+    fun navigateHome(
+        onMissingAddress: () -> Unit,
+        onOpenNativeGps: (() -> Unit)? = null
+    ) {
         val s = settings.value
         if (!s.hasHomeDestination) {
             onMissingAddress()
             return
         }
-        appsRepo.launchNavigation(s.defaultNavPackage, s.homeAddress, s.homeLat, s.homeLng)
+        if (effectiveNativeGpsEnabled.value && onOpenNativeGps != null) {
+            routeDestinationInNativeGps("Casa", s.homeAddress, s.homeLat, s.homeLng, onOpenNativeGps)
+        } else {
+            appsRepo.launchNavigation(s.defaultNavPackage, s.homeAddress, s.homeLat, s.homeLng)
+        }
     }
 
-    fun navigateWork(onMissingAddress: () -> Unit) {
+    fun navigateWork(
+        onMissingAddress: () -> Unit,
+        onOpenNativeGps: (() -> Unit)? = null
+    ) {
         val s = settings.value
         if (!s.hasWorkDestination) {
             onMissingAddress()
             return
         }
-        appsRepo.launchNavigation(s.defaultNavPackage, s.workAddress, s.workLat, s.workLng)
+        if (effectiveNativeGpsEnabled.value && onOpenNativeGps != null) {
+            routeDestinationInNativeGps("Trabalho", s.workAddress, s.workLat, s.workLng, onOpenNativeGps)
+        } else {
+            appsRepo.launchNavigation(s.defaultNavPackage, s.workAddress, s.workLat, s.workLng)
+        }
+    }
+
+    private fun routeDestinationInNativeGps(
+        label: String,
+        address: String,
+        lat: Double?,
+        lng: Double?,
+        onOpenNativeGps: () -> Unit
+    ) {
+        if (lat != null && lng != null) {
+            gpsCoordinator.startRouteTo(
+                com.driveos.feature.gps.domain.routing.PlaceSearchResult(
+                    displayName = label,
+                    subtitle = address.ifBlank { label },
+                    lat = lat,
+                    lng = lng
+                )
+            )
+            onOpenNativeGps()
+            return
+        }
+        if (address.isBlank()) {
+            onOpenNativeGps()
+            return
+        }
+        onOpenNativeGps()
+        viewModelScope.launch {
+            val found = gpsCoordinator.searchAddress(address).getOrNull()?.firstOrNull()
+            if (found != null) {
+                gpsCoordinator.startRouteTo(
+                    found.copy(
+                        displayName = label,
+                        subtitle = address
+                    )
+                )
+            } else {
+                showToast("Não foi possível localizar o endereço de $label.")
+            }
+        }
     }
 
     // Media actions
@@ -725,11 +778,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         coolantWarningC: Int? = null,
         coolantCriticalC: Int? = null,
         coldEngineRpmLimit: Int? = null,
-        redlineRpm: Int? = null
+        redlineRpm: Int? = null,
+        tankCapacityLiters: Double? = null
     ) {
         viewModelScope.launch {
             vehicleProfileRepo.updateMechanical(
                 displacementLiters = displacementLiters,
+                tankCapacityLiters = tankCapacityLiters,
                 fuelType = fuelType,
                 fuelCalibrationPercent = fuelCalibrationPercent,
                 volumetricEfficiency = volumetricEfficiency,

@@ -47,6 +47,7 @@ import com.driveos.core.ui.components.OemStatusBadge
 import com.driveos.core.ui.theme.LocalDriveOsTheme
 import com.driveos.feature.obd.domain.model.FuelEstimationMethod
 import com.driveos.feature.obd.domain.model.TripSummaryRecord
+import com.driveos.feature.obd.obd.model.ObdPidId
 import com.driveos.feature.obd.ui.ObdUiState
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -56,6 +57,7 @@ import java.util.Locale
 fun ObdTripContent(
     uiState: ObdUiState,
     onSelectFuel: (FuelType) -> Unit,
+    onResetAverageSpeed: () -> Unit,
     onResetTrip: () -> Unit,
     onClearHistory: () -> Unit,
     onOpenObdSettings: () -> Unit
@@ -173,6 +175,68 @@ fun ObdTripContent(
             )
         }
 
+        // Tank liters + Estimated range row (derived from PID 012F + tank capacity + avg consumption)
+        val fuelLiters = uiState.snapshot.values[ObdPidId.FUEL_LEVEL_LITERS]
+        val fuelPct = uiState.snapshot.values[ObdPidId.FUEL_LEVEL]
+        val estimatedRangeKm = uiState.snapshot.values[ObdPidId.ESTIMATED_RANGE]
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OemCard(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Text(
+                    text = "COMBUSTÍVEL NO TANQUE (${profile.tankCapacityLiters.toInt()}L)",
+                    color = palette.textSecondary,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.6.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                OemNumericValue(
+                    value = fuelLiters?.let { formatDec(it, 1) } ?: "--",
+                    unit = if (fuelPct != null) "L (${fuelPct.toInt()}%)" else "L",
+                    fontSize = 32.sp,
+                    unitFontSize = 13.sp,
+                    color = when {
+                        fuelLiters == null -> palette.textPrimary
+                        fuelLiters < 7.0 -> palette.critical
+                        fuelLiters < 12.0 -> palette.warning
+                        else -> palette.ok
+                    }
+                )
+            }
+            OemCard(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Text(
+                    text = "AUTONOMIA ESTIMADA",
+                    color = palette.textSecondary,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.6.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                OemNumericValue(
+                    value = estimatedRangeKm?.toInt()?.toString() ?: "--",
+                    unit = "km",
+                    fontSize = 32.sp,
+                    unitFontSize = 13.sp,
+                    color = when {
+                        estimatedRangeKm == null -> palette.textPrimary
+                        estimatedRangeKm < 60.0 -> palette.critical
+                        estimatedRangeKm < 110.0 -> palette.warning
+                        else -> palette.ok
+                    }
+                )
+            }
+        }
+
         // Trip metrics grid (3x2 landscape)
         val cards = listOf(
             TripMetricItem("Distância", formatDec(trip.distanceKm, 1), "km"),
@@ -251,14 +315,14 @@ fun ObdTripContent(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Calibração de consumo: ${profile.fuelCalibrationPercent}% • Motor ${formatDec(profile.displacementLiters, 1)}L",
+                    text = "Calibração: ${profile.fuelCalibrationPercent}% • Motor ${formatDec(profile.displacementLiters, 1)}L • Tanque ${profile.tankCapacityLiters.toInt()}L",
                     color = palette.textPrimary,
                     fontFamily = theme.uiFont,
                     fontWeight = FontWeight.Medium,
                     fontSize = 13.sp
                 )
                 Text(
-                    text = "Salva automaticamente a cada 30 s. Ajuste cilindrada e calibração na aba Veículo dos Ajustes.",
+                    text = "Salva automaticamente a cada 30 s. Ajuste tanque, cilindrada e calibração na aba OBD-II dos Ajustes.",
                     color = palette.textSecondary,
                     fontFamily = theme.uiFont,
                     fontSize = 12.sp
@@ -267,9 +331,23 @@ fun ObdTripContent(
             Spacer(modifier = Modifier.width(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
+                    onClick = onResetAverageSpeed,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.RestartAlt,
+                        contentDescription = null,
+                        tint = palette.textPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Zerar vel. média", color = palette.textPrimary, fontSize = 12.sp)
+                }
+                OutlinedButton(
                     onClick = onOpenObdSettings,
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Tune,
@@ -277,8 +355,8 @@ fun ObdTripContent(
                         tint = palette.textPrimary,
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("Ajustes", color = palette.textPrimary, fontSize = 12.5.sp)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Ajustes", color = palette.textPrimary, fontSize = 12.sp)
                 }
                 Button(
                     onClick = { showResetDialog = true },
@@ -287,15 +365,15 @@ fun ObdTripContent(
                         containerColor = palette.surfaceElevated,
                         contentColor = palette.textPrimary
                     ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.RestartAlt,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("Zerar Viagem", fontSize = 12.5.sp)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Zerar Viagem", fontSize = 12.sp)
                 }
             }
         }
@@ -377,7 +455,7 @@ private fun TripSummaryHistoryCard(
         ) {
             Column {
                 Text(
-                    text = "RESUMO DA ÚLTIMA VIAGEM",
+                    text = "RESUMO DA ÚLTIMA VIAGEM (${history.size}/30)",
                     color = palette.textSecondary,
                     fontFamily = theme.uiFont,
                     fontWeight = FontWeight.SemiBold,
@@ -432,7 +510,7 @@ private fun TripSummaryHistoryCard(
         if (history.size > 1) {
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "VIAGENS ANTERIORES",
+                text = "HISTÓRICO DE VIAGENS (${history.size - 1} ANTERIORES)",
                 color = palette.textTertiary,
                 fontFamily = theme.uiFont,
                 fontWeight = FontWeight.SemiBold,

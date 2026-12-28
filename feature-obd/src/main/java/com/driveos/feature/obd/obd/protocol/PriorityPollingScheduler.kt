@@ -47,6 +47,10 @@ class PriorityPollingScheduler {
         if (0x11 in supportedMode01Pids) {
             wanted.add(ObdPidId.THROTTLE_POS)
         }
+        // Fuel level (SLOW 4s cadence) powers Tank Liters & Estimated Range
+        if (0x2F in supportedMode01Pids) {
+            wanted.add(ObdPidId.FUEL_LEVEL)
+        }
 
         // Expand visible dashboard PIDs (including derived dependencies)
         visibleDashboardPids.forEach { pid ->
@@ -57,6 +61,9 @@ class PriorityPollingScheduler {
                 }
                 ObdPidId.INSTANT_FUEL, ObdPidId.AVG_FUEL -> {
                     // Already satisfied by fuel sensors above
+                }
+                ObdPidId.FUEL_LEVEL_LITERS, ObdPidId.ESTIMATED_RANGE -> {
+                    wanted.add(ObdPidId.FUEL_LEVEL)
                 }
                 else -> wanted.add(pid)
             }

@@ -201,6 +201,11 @@ class ObdViewModel(application: Application) : AndroidViewModel(application) {
         postFeedback("Viagem salva no resumo e zerada.")
     }
 
+    fun resetAverageSpeed() {
+        coordinator.resetAverageSpeed()
+        postFeedback("Cálculo da velocidade média reiniciado.")
+    }
+
     fun clearTripHistory() {
         coordinator.clearTripHistory()
         postFeedback("Histórico de viagens limpo.")

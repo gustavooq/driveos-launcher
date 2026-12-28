@@ -16,17 +16,29 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.MyLocation
-import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.OpenInFull
-import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Navigation
+import androidx.compose.material.icons.rounded.RoundaboutRight
+import androidx.compose.material.icons.rounded.TurnLeft
+import androidx.compose.material.icons.rounded.TurnRight
+import androidx.compose.material.icons.rounded.TurnSharpLeft
+import androidx.compose.material.icons.rounded.TurnSharpRight
+import androidx.compose.material.icons.rounded.TurnSlightLeft
+import androidx.compose.material.icons.rounded.TurnSlightRight
+import androidx.compose.material.icons.rounded.UTurnLeft
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,7 +55,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +74,7 @@ import com.driveos.feature.gps.coordinator.GpsFeatureCoordinator
 import com.driveos.feature.gps.coordinator.GpsMapOwner
 import com.driveos.feature.gps.domain.radar.RadarPoint
 import com.driveos.feature.gps.domain.routing.GeoPoint
+import com.driveos.feature.gps.domain.routing.ManeuverKind
 import com.driveos.feature.gps.domain.routing.NavigationProgressState
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -84,6 +98,7 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
+import java.util.Locale
 
 private const val RADAR_SOURCE_ID = "driveos-radars-src"
 private const val RADAR_LAYER_ID = "driveos-radars-layer"
@@ -91,9 +106,15 @@ private const val ROUTE_SOURCE_ID = "driveos-route-src"
 private const val ROUTE_CASING_LAYER_ID = "driveos-route-casing-layer"
 private const val ROUTE_LAYER_ID = "driveos-route-layer"
 
+private val WazeDarkCardBg = Color(0xFF12161E)
+private val WazeSkyBlue = Color(0xFF38BDF8)
+private val WazeCyanArrow = Color(0xFF22D3EE)
+private val WazeRadarRed = Color(0xFFDC2626)
+
 /**
- * Reusable monochrome vector map surface shared between the Home card and Fullscreen GPS.
- * Enforces strict single-MapView mutual exclusion via [GpsFeatureCoordinator.activeMapOwner].
+ * Reusable Waze-inspired vector map surface shared between the Home card and Fullscreen GPS.
+ * Enforces strict single-MapView mutual exclusion via [GpsFeatureCoordinator.activeMapOwner]
+ * and renders a zero-GPU Clean Mode card on Home when [GpsSettings.homeCardCleanMode] is active.
  */
 @Composable
 fun MonochromeMapSurface(
@@ -101,6 +122,9 @@ fun MonochromeMapSurface(
     isCardMode: Boolean,
     isActive: Boolean,
     modifier: Modifier = Modifier,
+    is3DMode: Boolean = true,
+    zoomOffset: Double = 0.0,
+    recenterNonce: Int = 0,
     onCycleCardMode: (() -> Unit)? = null,
     onExpandFullscreen: (() -> Unit)? = null
 ) {
@@ -114,6 +138,20 @@ fun MonochromeMapSurface(
     val telemetry by coordinator.gpsTelemetry.collectAsStateWithLifecycle()
     val navState by coordinator.navigationState.collectAsStateWithLifecycle()
     val activeOwner by coordinator.activeMapOwner.collectAsStateWithLifecycle()
+
+    // Zero-GPU Home Clean Mode: never instantiate MapLibre MapView on Home when Clean Mode is active
+    if (isCardMode && settings.homeCardCleanMode) {
+        GpsHomeCleanCard(
+            navState = navState,
+            activeRadar = telemetry.activeRadar,
+            radarAlertDistanceMeters = settings.radarAlertDistanceMeters,
+            location = location,
+            onCycleCardMode = onCycleCardMode,
+            onExpandFullscreen = onExpandFullscreen,
+            modifier = modifier
+        )
+        return
+    }
 
     val isOnline = remember(context, isActive) { isNetworkConnected(context) }
     LaunchedEffect(isOnline) {
@@ -140,9 +178,9 @@ fun MonochromeMapSurface(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(if (theme.isDark) Color(0xFF0F1216) else Color(0xFFECEEF2))
+            .background(if (theme.isDark) Color(0xFF141922) else Color(0xFFF4F6F9))
     ) {
-        if (ownsMap && isOnline) {
+        if (ownsMap) {
             // Lazy initialization happens strictly here, never in Application.onCreate()
             remember(context) {
                 MapLibreInitializer.ensureInitialized(context)
@@ -192,7 +230,7 @@ fun MonochromeMapSurface(
                 val styleJson = DriveOsMapStyleSpec.loadStyleJson(context, theme.isDark, theme.accent)
                 map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
                     ensureRouteLayer(style, theme.isDark)
-                    ensureRadarLayer(style, theme.isDark, theme.accent)
+                    ensureRadarLayer(style, theme.isDark)
                     styleReady = true
                 }
             }
@@ -205,7 +243,15 @@ fun MonochromeMapSurface(
                 }
             }
 
-            LaunchedEffect(mapInstance, styleReady, location, telemetry.radarCount) {
+            LaunchedEffect(
+                mapInstance,
+                styleReady,
+                location,
+                telemetry.radarCount,
+                is3DMode,
+                zoomOffset,
+                recenterNonce
+            ) {
                 val map = mapInstance ?: return@LaunchedEffect
                 if (!styleReady) return@LaunchedEffect
                 val targetLatLng = if (location.hasFix) {
@@ -213,13 +259,26 @@ fun MonochromeMapSurface(
                 } else {
                     LatLng(-23.5505, -46.6333)
                 }
+                val baseZoom = computeSpeedAdaptiveZoom(location.speedKmh, isCardMode)
+                val finalZoom = (baseZoom + zoomOffset).coerceIn(11.0, 18.5)
+                val targetTilt = when {
+                    !is3DMode -> 0.0
+                    isCardMode -> 38.0
+                    else -> 50.0
+                }
+                val topPad = if (isCardMode) {
+                    (mapView.height * 0.18).coerceAtLeast(0.0)
+                } else {
+                    (mapView.height * 0.30).coerceAtLeast(0.0)
+                }
                 val cameraPos = CameraPosition.Builder()
                     .target(targetLatLng)
-                    .zoom(if (isCardMode) 15.0 else 16.0)
-                    .tilt(if (isCardMode) 35.0 else 45.0)
+                    .zoom(finalZoom)
+                    .tilt(targetTilt)
+                    .padding(0.0, topPad, 0.0, 0.0)
                     .bearing(if (location.hasFix && location.speedKmh >= 5) location.bearingDeg.toDouble() else 0.0)
                     .build()
-                map.animateCamera(CameraUpdateFactory.newCameraPosition(cameraPos), 450)
+                map.animateCamera(CameraUpdateFactory.newCameraPosition(cameraPos), 420)
 
                 val nearby = coordinator.radarsWithin5Km(targetLatLng.latitude, targetLatLng.longitude)
                 map.style?.let { updateRadarSource(it, nearby) }
@@ -253,7 +312,6 @@ fun MonochromeMapSurface(
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            // Clean monochrome grid fallback when offline without cached tiles or waiting for mutex
             OfflineMonochromeGrid(
                 isDark = theme.isDark,
                 accent = theme.accent,
@@ -270,19 +328,20 @@ fun MonochromeMapSurface(
             )
         }
 
-        // Center vehicle chevron overlay
+        // Cyan Waze-style vehicle arrow positioned in lower-third (matching camera padding)
         VehicleChevronOverlay(
-            accent = theme.accent,
             isDark = theme.isDark,
-            modifier = Modifier.align(Alignment.Center)
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(top = if (isCardMode) 32.dp else 88.dp)
         )
 
-        // Offline banner
+        // Subtle offline indicator pill
         if (!isOnline) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 10.dp, start = 12.dp, end = if (isCardMode) 56.dp else 12.dp),
+                    .padding(top = 10.dp, start = 12.dp, end = if (isCardMode) 56.dp else 72.dp),
                 shape = RoundedCornerShape(999.dp),
                 color = if (theme.isDark) Color(0xCC161B22) else Color(0xE6FFFFFF),
                 border = BorderStroke(1.dp, theme.palette.border)
@@ -299,7 +358,7 @@ fun MonochromeMapSurface(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = "Sem conexão — exibindo mapa em cache",
+                        text = "Modo offline (mapa em cache)",
                         color = theme.palette.textPrimary,
                         fontFamily = theme.uiFont,
                         fontSize = 11.sp,
@@ -310,9 +369,9 @@ fun MonochromeMapSurface(
             }
         }
 
-        // Active turn-by-turn maneuver banner (shown on both Home card and Fullscreen)
+        // Waze-style minimalist dark maneuver banner (top-left)
         if (navState.activeRoute != null) {
-            NavigationManeuverBanner(
+            WazeManeuverBanner(
                 navState = navState,
                 isCardMode = isCardMode,
                 modifier = Modifier
@@ -320,24 +379,7 @@ fun MonochromeMapSurface(
                     .padding(
                         start = 12.dp,
                         top = if (!isOnline) 42.dp else 12.dp,
-                        end = if (isCardMode) 56.dp else 210.dp
-                    )
-            )
-        }
-
-        // Active radar badge overlay inside map
-        telemetry.activeRadar?.let { alert ->
-            RadarMapBadge(
-                alert = alert,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(
-                        start = 12.dp,
-                        top = when {
-                            navState.activeRoute != null -> if (!isOnline) 110.dp else 82.dp
-                            !isOnline -> 42.dp
-                            else -> 12.dp
-                        }
+                        end = if (isCardMode) 58.dp else 82.dp
                     )
             )
         }
@@ -351,8 +393,9 @@ fun MonochromeMapSurface(
                     .padding(10.dp)
                     .size(38.dp),
                 shape = CircleShape,
-                color = if (theme.isDark) Color(0xCC161B22) else Color(0xE6FFFFFF),
-                border = BorderStroke(1.dp, theme.palette.border)
+                color = if (theme.isDark) Color(0xE6161B22) else Color(0xF5FFFFFF),
+                border = BorderStroke(1.dp, theme.palette.border),
+                shadowElevation = 2.dp
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -365,64 +408,496 @@ fun MonochromeMapSurface(
             }
         }
 
-        // Compact speed pill (bottom-left)
-        Surface(
+        // Bottom-left: Waze circular speedometer + active radar sign
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(12.dp),
-            shape = RoundedCornerShape(14.dp),
-            color = if (theme.isDark) Color(0xCC10141A) else Color(0xE6FFFFFF),
-            border = BorderStroke(1.dp, theme.palette.border)
+                .padding(start = 12.dp, bottom = if (isCardMode) 10.dp else 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = if (location.hasFix) "${location.speedKmh}" else "--",
-                    color = theme.palette.textPrimary,
-                    fontFamily = theme.numericFont,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = if (isCardMode) 24.sp else 32.sp
-                )
-                Text(
-                    text = "km/h",
-                    color = theme.palette.textSecondary,
-                    fontFamily = theme.uiFont,
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(bottom = 3.dp)
-                )
+            WazeCircularSpeedometer(
+                speedKmh = if (location.hasFix) location.speedKmh else null,
+                isOverspeeding = telemetry.activeRadar?.isOverspeeding == true,
+                isCardMode = isCardMode
+            )
+
+            telemetry.activeRadar?.let { alert ->
+                WazeRadarSignPill(alert = alert, isCardMode = isCardMode)
             }
         }
 
-        // Recenter indicator in fullscreen mode
-        if (!isCardMode && ownsMap && isOnline) {
+        // Bottom-right ETA pill in Card Mode when navigating
+        if (isCardMode && navState.activeRoute != null && !navState.hasArrived) {
+            val etaMin = (navState.remainingDurationSeconds / 60).coerceAtLeast(1)
+            val remLabel = formatNavDistance(navState.remainingDistanceMeters)
             Surface(
-                onClick = {
-                    val map = mapInstance ?: return@Surface
-                    val target = if (location.hasFix) LatLng(location.latitude, location.longitude) else return@Surface
-                    map.animateCamera(CameraUpdateFactory.newLatLngZoom(target, 16.0), 400)
-                },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(16.dp)
-                    .size(48.dp),
-                shape = CircleShape,
-                color = if (theme.isDark) Color(0xCC161B22) else Color(0xE6FFFFFF),
+                    .padding(end = 12.dp, bottom = 10.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = if (theme.isDark) Color(0xE612161E) else Color(0xF2FFFFFF),
                 border = BorderStroke(1.dp, theme.palette.border)
+            ) {
+                Text(
+                    text = "$etaMin min · $remLabel",
+                    color = theme.palette.textPrimary,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Zero-GPU Home Clean Mode card matching the user's approved minimalist layout:
+ * - Top centered red-tinted radar alert pill (60 | Radar a 500 m / Limite 60 km/h | 420 m)
+ * - Top-right circular expand (↗) button
+ * - Centered dark rounded maneuver icon + huge distance + sky-blue street name
+ * - Thin bottom divider + bottom-right ETA ("37 min · 4,6 km")
+ */
+@Composable
+private fun GpsHomeCleanCard(
+    navState: NavigationProgressState,
+    activeRadar: ActiveRadarAlert?,
+    radarAlertDistanceMeters: Int,
+    location: LocationSnapshot,
+    onCycleCardMode: (() -> Unit)?,
+    onExpandFullscreen: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+    val cardBg = if (theme.isDark) Color(0xFF141922) else Color(0xFFFFFFFF)
+    val step = navState.currentStep
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(cardBg)
+            .then(if (onCycleCardMode != null) Modifier.clickable(onClick = onCycleCardMode) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        // Top-right expand button (↗)
+        if (onExpandFullscreen != null) {
+            Surface(
+                onClick = onExpandFullscreen,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(36.dp),
+                shape = CircleShape,
+                color = if (theme.isDark) Color(0xFF1E2633) else Color(0xFFFFFFFF),
+                border = BorderStroke(1.dp, palette.border),
+                shadowElevation = 2.dp
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Outlined.MyLocation,
-                        contentDescription = "Centralizar",
-                        tint = theme.accent,
-                        modifier = Modifier.size(22.dp)
+                        imageVector = Icons.Outlined.OpenInFull,
+                        contentDescription = "Abrir GPS em tela cheia",
+                        tint = palette.textPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Top centered radar alert pill (only shown when radar is active within configured distance)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 42.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (activeRadar != null) {
+                    val pillBg = if (theme.isDark) Color(0x33EF4444) else Color(0xFFFEF2F2)
+                    val pillBorder = if (theme.isDark) Color(0x88EF4444) else Color(0xFFFCA5A5)
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(pillBg)
+                            .border(1.dp, pillBorder, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .border(3.5.dp, WazeRadarRed, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (activeRadar.speedLimitKmh > 0) "${activeRadar.speedLimitKmh}" else "!",
+                                color = Color(0xFF0F172A),
+                                fontFamily = theme.numericFont,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 15.sp
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Radar a $radarAlertDistanceMeters m",
+                                color = palette.textPrimary,
+                                fontFamily = theme.uiFont,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.5.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (activeRadar.speedLimitKmh > 0) {
+                                    "Limite ${activeRadar.speedLimitKmh} km/h"
+                                } else {
+                                    activeRadar.type.label
+                                },
+                                color = palette.textSecondary,
+                                fontFamily = theme.uiFont,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.sp,
+                                maxLines = 1
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "${activeRadar.distanceMeters} m",
+                            color = Color(0xFFEF4444),
+                            fontFamily = theme.numericFont,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 16.sp
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+            }
+
+            // Center hero maneuver block
+            if (navState.activeRoute != null) {
+                val distanceText = when {
+                    navState.hasArrived -> "Chegou"
+                    navState.isRecalculating -> "..."
+                    else -> formatNavDistance(navState.distanceToNextManeuverMeters)
+                }
+                val roadText = when {
+                    navState.hasArrived -> navState.activeRoute.destinationName
+                    navState.isRecalculating -> "Recalculando rota"
+                    !step?.roadName.isNullOrBlank() -> step!!.roadName
+                    step != null -> step.instructionPtBr
+                    else -> navState.activeRoute.destinationName
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(84.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(WazeDarkCardBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = maneuverIconFor(
+                                if (navState.hasArrived) ManeuverKind.ARRIVE else step?.maneuverKind
+                            ),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(48.dp)
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.Center) {
+                        Text(
+                            text = distanceText,
+                            color = palette.textPrimary,
+                            fontFamily = theme.numericFont,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 40.sp,
+                            lineHeight = 42.sp,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = roadText,
+                            color = WazeSkyBlue,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            } else {
+                // Idle clean mode (no active route)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(WazeDarkCardBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Navigation,
+                            contentDescription = null,
+                            tint = WazeCyanArrow,
+                            modifier = Modifier.size(38.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = if (location.hasFix) "${location.speedKmh} km/h" else "GPS Pronto",
+                            color = palette.textPrimary,
+                            fontFamily = theme.numericFont,
+                            fontWeight = FontWeight.Black,
+                            fontSize = 34.sp,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "Modo Clean • Toque em ↗ para rota",
+                            color = WazeSkyBlue,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            // Thin bottom divider + bottom-right ETA
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(
+                    thickness = 0.8.dp,
+                    color = palette.border.copy(alpha = 0.7f)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val etaText = if (navState.activeRoute != null && !navState.hasArrived) {
+                        val etaMin = (navState.remainingDurationSeconds / 60).coerceAtLeast(1)
+                        val remLabel = formatNavDistance(navState.remainingDistanceMeters)
+                        "$etaMin min · $remLabel"
+                    } else {
+                        "Sem rota ativa"
+                    }
+                    Text(
+                        text = etaText,
+                        color = palette.textSecondary,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun WazeManeuverBanner(
+    navState: NavigationProgressState,
+    isCardMode: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalDriveOsTheme.current
+    val step = navState.currentStep
+    val distanceText = when {
+        navState.hasArrived -> "Chegou"
+        navState.isRecalculating -> "Recalculando"
+        else -> formatNavDistance(navState.distanceToNextManeuverMeters)
+    }
+    val roadText = when {
+        navState.hasArrived -> navState.activeRoute?.destinationName.orEmpty()
+        navState.isRecalculating -> "Buscando nova rota..."
+        !step?.roadName.isNullOrBlank() -> step!!.roadName
+        step != null -> step.instructionPtBr
+        else -> navState.activeRoute?.destinationName.orEmpty()
+    }
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(if (isCardMode) 14.dp else 18.dp),
+        color = WazeDarkCardBg.copy(alpha = 0.94f),
+        border = BorderStroke(1.dp, Color(0x33FFFFFF)),
+        shadowElevation = 6.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = if (isCardMode) 12.dp else 16.dp,
+                vertical = if (isCardMode) 8.dp else 12.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (isCardMode) 10.dp else 14.dp)
+        ) {
+            Icon(
+                imageVector = maneuverIconFor(
+                    if (navState.hasArrived) ManeuverKind.ARRIVE else step?.maneuverKind
+                ),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(if (isCardMode) 28.dp else 40.dp)
+            )
+            Column(modifier = Modifier.weight(1f, fill = false)) {
+                Text(
+                    text = distanceText,
+                    color = Color.White,
+                    fontFamily = theme.numericFont,
+                    fontWeight = FontWeight.Black,
+                    fontSize = if (isCardMode) 20.sp else 28.sp,
+                    lineHeight = if (isCardMode) 22.sp else 30.sp,
+                    maxLines = 1
+                )
+                Text(
+                    text = roadText,
+                    color = WazeSkyBlue,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (isCardMode) 13.sp else 18.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WazeCircularSpeedometer(
+    speedKmh: Int?,
+    isOverspeeding: Boolean,
+    isCardMode: Boolean
+) {
+    val theme = LocalDriveOsTheme.current
+    val diameter = if (isCardMode) 54.dp else 68.dp
+    val ringColor = if (isOverspeeding) Color(0xFFEF4444) else Color(0xFF334155)
+    Surface(
+        modifier = Modifier.size(diameter),
+        shape = CircleShape,
+        color = WazeDarkCardBg.copy(alpha = 0.94f),
+        border = BorderStroke(if (isOverspeeding) 3.dp else 2.5.dp, ringColor),
+        shadowElevation = 4.dp
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = speedKmh?.toString() ?: "--",
+                color = if (isOverspeeding) Color(0xFFFCA5A5) else Color.White,
+                fontFamily = theme.numericFont,
+                fontWeight = FontWeight.Black,
+                fontSize = if (isCardMode) 20.sp else 26.sp,
+                lineHeight = if (isCardMode) 20.sp else 26.sp
+            )
+            Text(
+                text = "km/h",
+                color = Color(0xFF94A3B8),
+                fontFamily = theme.uiFont,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = if (isCardMode) 9.sp else 10.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun WazeRadarSignPill(
+    alert: ActiveRadarAlert,
+    isCardMode: Boolean
+) {
+    val theme = LocalDriveOsTheme.current
+    val bg = if (alert.isOverspeeding) Color(0xEBDC2626) else WazeDarkCardBg.copy(alpha = 0.92f)
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = bg,
+        border = BorderStroke(1.5.dp, if (alert.isOverspeeding) Color.White else WazeRadarRed),
+        shadowElevation = 4.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                start = 5.dp,
+                end = 12.dp,
+                top = 4.dp,
+                bottom = 4.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(if (isCardMode) 32.dp else 38.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .border(3.dp, WazeRadarRed, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (alert.speedLimitKmh > 0) "${alert.speedLimitKmh}" else "!",
+                    color = Color(0xFF0F172A),
+                    fontFamily = theme.numericFont,
+                    fontWeight = FontWeight.Black,
+                    fontSize = if (isCardMode) 13.sp else 15.sp
+                )
+            }
+            Column {
+                Text(
+                    text = "RADAR",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.5.sp
+                )
+                Text(
+                    text = "${alert.distanceMeters} m",
+                    color = Color.White,
+                    fontFamily = theme.numericFont,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = if (isCardMode) 13.sp else 15.sp
+                )
+            }
+        }
+    }
+}
+
+private fun maneuverIconFor(kind: ManeuverKind?): ImageVector = when (kind) {
+    ManeuverKind.RIGHT -> Icons.Rounded.TurnRight
+    ManeuverKind.SLIGHT_RIGHT -> Icons.Rounded.TurnSlightRight
+    ManeuverKind.SHARP_RIGHT -> Icons.Rounded.TurnSharpRight
+    ManeuverKind.LEFT -> Icons.Rounded.TurnLeft
+    ManeuverKind.SLIGHT_LEFT -> Icons.Rounded.TurnSlightLeft
+    ManeuverKind.SHARP_LEFT -> Icons.Rounded.TurnSharpLeft
+    ManeuverKind.UTURN -> Icons.Rounded.UTurnLeft
+    ManeuverKind.ROUNDABOUT -> Icons.Rounded.RoundaboutRight
+    ManeuverKind.ARRIVE -> Icons.Rounded.Flag
+    ManeuverKind.DEPART -> Icons.AutoMirrored.Rounded.ArrowForward
+    ManeuverKind.STRAIGHT, null -> Icons.Rounded.ArrowUpward
+}
+
+private fun computeSpeedAdaptiveZoom(speedKmh: Int, isCardMode: Boolean): Double {
+    val base = when {
+        speedKmh < 35 -> 16.4
+        speedKmh < 75 -> 15.5
+        else -> 14.6
+    }
+    return if (isCardMode) base - 0.6 else base
 }
 
 @Composable
@@ -476,105 +951,41 @@ private fun OfflineMonochromeGrid(
 
 @Composable
 private fun VehicleChevronOverlay(
-    accent: Color,
     isDark: Boolean,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier.size(34.dp)) {
+    Canvas(modifier = modifier.size(40.dp)) {
         val w = size.width
         val h = size.height
-        val path = Path().apply {
-            moveTo(w * 0.5f, h * 0.1f)
-            lineTo(w * 0.88f, h * 0.86f)
+        // Soft halo under arrow (Waze style)
+        drawCircle(
+            color = WazeCyanArrow.copy(alpha = 0.22f),
+            radius = w * 0.48f,
+            center = Offset(w * 0.5f, h * 0.56f)
+        )
+        val outerPath = Path().apply {
+            moveTo(w * 0.5f, h * 0.10f)
+            lineTo(w * 0.86f, h * 0.84f)
             lineTo(w * 0.5f, h * 0.68f)
-            lineTo(w * 0.12f, h * 0.86f)
+            lineTo(w * 0.14f, h * 0.84f)
             close()
         }
-        rotate(0f) {
-            drawPath(path = path, color = if (isDark) Color(0xFF0A0C0F) else Color.White)
-            drawPath(
-                path = Path().apply {
-                    moveTo(w * 0.5f, h * 0.18f)
-                    lineTo(w * 0.80f, h * 0.80f)
-                    lineTo(w * 0.5f, h * 0.64f)
-                    lineTo(w * 0.20f, h * 0.80f)
-                    close()
-                },
-                color = accent
-            )
-        }
-    }
-}
-
-@Composable
-private fun RadarMapBadge(
-    alert: ActiveRadarAlert,
-    modifier: Modifier = Modifier
-) {
-    val theme = LocalDriveOsTheme.current
-    val highlight = if (alert.isOverspeeding) Color(0xFFE53935) else theme.accent
-    val bg = if (alert.isOverspeeding) Color(0xE6B71C1C) else {
-        if (theme.isDark) Color(0xE6141920) else Color(0xF2FFFFFF)
-    }
-    val textColor = if (alert.isOverspeeding) Color.White else theme.palette.textPrimary
-
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = bg,
-        border = BorderStroke(1.5.dp, highlight)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .border(3.dp, Color(0xFFD32F2F), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (alert.speedLimitKmh > 0) "${alert.speedLimitKmh}" else "!",
-                    color = Color(0xFF11141A),
-                    fontFamily = theme.numericFont,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-            }
-            Column {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (alert.isOverspeeding) {
-                        Icon(
-                            imageVector = Icons.Outlined.WarningAmber,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                    Text(
-                        text = alert.type.label,
-                        color = textColor,
-                        fontFamily = theme.uiFont,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp
-                    )
-                }
-                Text(
-                    text = "${alert.distanceMeters} m",
-                    color = if (alert.isOverspeeding) Color.White.copy(alpha = 0.9f) else theme.palette.textSecondary,
-                    fontFamily = theme.numericFont,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp
-                )
-            }
-        }
+        drawPath(path = outerPath, color = if (isDark) Color(0xFF0F172A) else Color.White)
+        drawPath(
+            path = outerPath,
+            color = Color(0xFF0F172A),
+            style = Stroke(width = 2.4f)
+        )
+        drawPath(
+            path = Path().apply {
+                moveTo(w * 0.5f, h * 0.18f)
+                lineTo(w * 0.78f, h * 0.78f)
+                lineTo(w * 0.5f, h * 0.64f)
+                lineTo(w * 0.22f, h * 0.78f)
+                close()
+            },
+            color = WazeCyanArrow
+        )
     }
 }
 
@@ -585,8 +996,8 @@ private fun ensureRouteLayer(style: Style, isDark: Boolean) {
     if (style.getLayer(ROUTE_CASING_LAYER_ID) == null) {
         style.addLayer(
             LineLayer(ROUTE_CASING_LAYER_ID, ROUTE_SOURCE_ID).withProperties(
-                lineColor(if (isDark) "#0A0D11" else "#FFFFFF"),
-                lineWidth(9f),
+                lineColor(if (isDark) "#4C1D95" else "#5B21B6"),
+                lineWidth(12f),
                 lineCap(Property.LINE_CAP_ROUND),
                 lineJoin(Property.LINE_JOIN_ROUND)
             )
@@ -595,8 +1006,8 @@ private fun ensureRouteLayer(style: Style, isDark: Boolean) {
     if (style.getLayer(ROUTE_LAYER_ID) == null) {
         style.addLayer(
             LineLayer(ROUTE_LAYER_ID, ROUTE_SOURCE_ID).withProperties(
-                lineColor(if (isDark) "#F3F6FA" else "#111827"),
-                lineWidth(5.5f),
+                lineColor(if (isDark) "#A855F7" else "#8B5CF6"),
+                lineWidth(7.5f),
                 lineCap(Property.LINE_CAP_ROUND),
                 lineJoin(Property.LINE_JOIN_ROUND)
             )
@@ -614,83 +1025,22 @@ private fun updateRouteSource(style: Style, geometry: List<GeoPoint>) {
     source.setGeoJson(Feature.fromGeometry(LineString.fromLngLats(points)))
 }
 
-@Composable
-private fun NavigationManeuverBanner(
-    navState: NavigationProgressState,
-    isCardMode: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val theme = LocalDriveOsTheme.current
-    val bg = if (theme.isDark) Color(0xE812161D) else Color(0xF2FFFFFF)
-    val step = navState.currentStep
-    val headline = when {
-        navState.hasArrived -> "Você chegou ao destino"
-        navState.isRecalculating -> "Recalculando rota..."
-        step != null -> step.instructionPtBr
-        else -> navState.activeRoute?.destinationName.orEmpty()
-    }
-    val distanceLabel = formatNavDistance(navState.distanceToNextManeuverMeters)
-    val etaMin = (navState.remainingDurationSeconds / 60).coerceAtLeast(1)
-    val remLabel = formatNavDistance(navState.remainingDistanceMeters)
-
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = bg,
-        border = BorderStroke(1.dp, theme.palette.border)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = if (isCardMode) 8.dp else 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Navigation,
-                contentDescription = null,
-                tint = theme.accent,
-                modifier = Modifier.size(if (isCardMode) 20.dp else 24.dp)
-            )
-            Column(modifier = Modifier.weight(1f, fill = false)) {
-                Text(
-                    text = if (navState.hasArrived || navState.isRecalculating) headline else "$distanceLabel • $headline",
-                    color = theme.palette.textPrimary,
-                    fontFamily = theme.uiFont,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = if (isCardMode) 13.sp else 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!navState.hasArrived) {
-                    Text(
-                        text = "$remLabel restantes • ~$etaMin min",
-                        color = theme.palette.textSecondary,
-                        fontFamily = theme.uiFont,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun formatNavDistance(meters: Int): String = when {
-    meters >= 1000 -> String.format(java.util.Locale.US, "%.1f km", meters / 1000.0).replace('.', ',')
+internal fun formatNavDistance(meters: Int): String = when {
+    meters >= 1000 -> String.format(Locale.US, "%.1f km", meters / 1000.0).replace('.', ',')
     meters >= 100 -> "${(meters / 10) * 10} m"
     else -> "${meters.coerceAtLeast(0)} m"
 }
 
-private fun ensureRadarLayer(style: Style, isDark: Boolean, accent: Color) {
+private fun ensureRadarLayer(style: Style, isDark: Boolean) {
     if (style.getSource(RADAR_SOURCE_ID) == null) {
         style.addSource(GeoJsonSource(RADAR_SOURCE_ID))
     }
     if (style.getLayer(RADAR_LAYER_ID) == null) {
         style.addLayer(
             CircleLayer(RADAR_LAYER_ID, RADAR_SOURCE_ID).withProperties(
-                circleRadius(7f),
-                circleColor(DriveOsMapStyleSpec.colorToHex(accent)),
-                circleStrokeWidth(2f),
+                circleRadius(7.5f),
+                circleColor("#EF4444"),
+                circleStrokeWidth(2.2f),
                 circleStrokeColor(if (isDark) "#0F1216" else "#FFFFFF")
             )
         )

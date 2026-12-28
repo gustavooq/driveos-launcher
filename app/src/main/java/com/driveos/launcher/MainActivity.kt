@@ -390,6 +390,9 @@ class MainActivity : ComponentActivity() {
                                             viewModel.navigateHome(
                                                 onMissingAddress = {
                                                     openSettings(SettingsTab.GPS, ScreenRoute.Home)
+                                                },
+                                                onOpenNativeGps = {
+                                                    currentRoute = ScreenRoute.Gps
                                                 }
                                             )
                                         },
@@ -397,6 +400,9 @@ class MainActivity : ComponentActivity() {
                                             viewModel.navigateWork(
                                                 onMissingAddress = {
                                                     openSettings(SettingsTab.GPS, ScreenRoute.Home)
+                                                },
+                                                onOpenNativeGps = {
+                                                    currentRoute = ScreenRoute.Gps
                                                 }
                                             )
                                         },
@@ -466,12 +472,30 @@ class MainActivity : ComponentActivity() {
 
                                     ScreenRoute.Gps -> {
                                         if (licenseState.isPro) {
+                                            val homePlace = if (settings.homeLat != null && settings.homeLng != null) {
+                                                com.driveos.feature.gps.domain.routing.PlaceSearchResult(
+                                                    displayName = "Casa",
+                                                    subtitle = settings.homeAddress.ifBlank { "Endereço salvo" },
+                                                    lat = settings.homeLat!!,
+                                                    lng = settings.homeLng!!
+                                                )
+                                            } else null
+                                            val workPlace = if (settings.workLat != null && settings.workLng != null) {
+                                                com.driveos.feature.gps.domain.routing.PlaceSearchResult(
+                                                    displayName = "Trabalho",
+                                                    subtitle = settings.workAddress.ifBlank { "Endereço salvo" },
+                                                    lat = settings.workLat!!,
+                                                    lng = settings.workLng!!
+                                                )
+                                            } else null
                                             GpsFullscreenScreen(
                                                 coordinator = viewModel.gpsCoordinator,
                                                 onBack = { currentRoute = ScreenRoute.Home },
                                                 onOpenSettings = {
                                                     openSettings(SettingsTab.GPS, ScreenRoute.Gps)
-                                                }
+                                                },
+                                                homeDestination = homePlace,
+                                                workDestination = workPlace
                                             )
                                         } else {
                                             LaunchedEffect(Unit) {

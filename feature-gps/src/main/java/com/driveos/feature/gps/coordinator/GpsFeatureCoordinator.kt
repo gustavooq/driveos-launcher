@@ -5,6 +5,9 @@ import com.driveos.core.telemetry.GpsHomeTelemetry
 import com.driveos.core.telemetry.GpsPerformanceProfile
 import com.driveos.core.telemetry.LocationSnapshot
 import com.driveos.core.telemetry.RadarSoundMode
+import com.driveos.feature.gps.data.offline.OfflineCacheUiState
+import com.driveos.feature.gps.data.offline.OfflineMapCacheManager
+import com.driveos.feature.gps.data.offline.OfflineRadiusOption
 import com.driveos.feature.gps.data.preferences.GpsSettings
 import com.driveos.feature.gps.data.preferences.GpsSettingsRepository
 import com.driveos.feature.gps.data.radar.HybridRadarRepository
@@ -62,7 +65,10 @@ class GpsFeatureCoordinator(
     private val audioPlayer = RadarAlertAudioPlayer(context)
     private val navigationAudioProvider: NavigationAudioProvider = AlertToneNavigationAudioProvider(context)
     private val routeProgressEngine = RouteProgressEngine()
+    private val offlineCacheManager = OfflineMapCacheManager(context)
     private var routingJob: Job? = null
+
+    val offlineCacheState: StateFlow<OfflineCacheUiState> = offlineCacheManager.state
 
     val settings: StateFlow<GpsSettings> = settingsRepository.settingsFlow.stateIn(
         scope = scope,
@@ -116,6 +122,7 @@ class GpsFeatureCoordinator(
     }
 
     fun startRouteTo(place: PlaceSearchResult) {
+        scope.launch { settingsRepository.addRecentDestination(place) }
         startRouteTo(place.displayName, place.lat, place.lng)
     }
 
@@ -131,6 +138,47 @@ class GpsFeatureCoordinator(
         }
         val dest = GeoPoint(destLat, destLng)
         requestRouteFetch(origin, dest, destinationName, isRecalculation = false)
+    }
+
+    fun refreshOfflineCache() {
+        offlineCacheManager.refreshRegions()
+    }
+
+    fun downloadOfflineRegion(option: OfflineRadiusOption, label: String? = null) {
+        val loc = _latestLocation.value
+        if (!loc.hasFix) {
+            _navigationState.update {
+                it.copy(lastError = "Aguardando sinal GPS para salvar o mapa da sua região.")
+            }
+            return
+        }
+        val regionLabel = label?.takeIf { it.isNotBlank() } ?: "Região atual (${option.label})"
+        offlineCacheManager.downloadRegion(
+            label = regionLabel,
+            centerLat = loc.latitude,
+            centerLng = loc.longitude,
+            option = option
+        )
+    }
+
+    fun deleteOfflineRegion(regionId: Long) {
+        offlineCacheManager.deleteRegion(regionId)
+    }
+
+    fun clearOfflineMapCache() {
+        offlineCacheManager.clearAllCache()
+    }
+
+    fun setHomeCardCleanMode(enabled: Boolean) {
+        scope.launch { settingsRepository.setHomeCardCleanMode(enabled) }
+    }
+
+    fun setRadarAlertsEnabled(enabled: Boolean) {
+        scope.launch { settingsRepository.setRadarAlertsEnabled(enabled) }
+    }
+
+    fun clearRecentDestinations() {
+        scope.launch { settingsRepository.clearRecentDestinations() }
     }
 
     fun cancelRoute() {
@@ -157,6 +205,13 @@ class GpsFeatureCoordinator(
             val result = OsrmRoutingClient.fetchRoute(origin, destination, destinationName)
             result.onSuccess { route ->
                 _navigationState.value = routeProgressEngine.setRoute(route, System.currentTimeMillis())
+                // Auto-cache only the route corridor when driving outside saved offline regions
+                if (!isRecalculation && route.geometry.size >= 2) {
+                    offlineCacheManager.downloadRouteCorridorIfNeeded(
+                        destinationName = route.destinationName,
+                        geometry = route.geometry
+                    )
+                }
             }.onFailure { err ->
                 _navigationState.update { current ->
                     current.copy(
@@ -359,11 +414,15 @@ class GpsFeatureCoordinator(
             return
         }
 
-        val activeAlert = RadarProximityEngine.findClosestAlert(
-            location = loc,
-            radars = activeRadars,
-            alertDistanceMeters = currentSettings.radarAlertDistanceMeters
-        )
+        val activeAlert = if (currentSettings.radarAlertsEnabled) {
+            RadarProximityEngine.findClosestAlert(
+                location = loc,
+                radars = activeRadars,
+                alertDistanceMeters = currentSettings.radarAlertDistanceMeters
+            )
+        } else {
+            null
+        }
         _gpsTelemetry.value = GpsHomeTelemetry(
             enabled = true,
             hasFix = loc.hasFix,
@@ -372,6 +431,9 @@ class GpsFeatureCoordinator(
             isOfflineFallback = _isOfflineFallback.value,
             radarCount = activeRadars.size
         )
-        audioPlayer.maybePlay(activeAlert, currentSettings.radarSoundMode)
+        audioPlayer.maybePlay(
+            activeAlert,
+            if (currentSettings.radarAlertsEnabled) currentSettings.radarSoundMode else RadarSoundMode.SILENT
+        )
     }
 }

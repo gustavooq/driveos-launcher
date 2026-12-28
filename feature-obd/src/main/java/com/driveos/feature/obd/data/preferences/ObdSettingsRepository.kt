@@ -240,13 +240,17 @@ class ObdSettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun appendTripSummary(summary: TripSummaryRecord, maxItems: Int = 5) {
+    suspend fun appendTripSummary(summary: TripSummaryRecord, maxItems: Int = MAX_TRIP_HISTORY) {
         context.obdDataStore.edit { prefs ->
             val current = decodeTripHistory(prefs[Keys.TRIP_HISTORY_JSON])
             val updated = (listOf(summary) + current.filterNot { it.id == summary.id })
                 .take(maxItems.coerceAtLeast(1))
             prefs[Keys.TRIP_HISTORY_JSON] = encodeTripHistory(updated)
         }
+    }
+
+    companion object {
+        const val MAX_TRIP_HISTORY = 30
     }
 
     suspend fun clearTripHistory() {

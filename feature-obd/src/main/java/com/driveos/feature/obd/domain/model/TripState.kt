@@ -11,6 +11,8 @@ data class TripState(
     val distanceKm: Double = 0.0,
     val elapsedSeconds: Double = 0.0,
     val movingSeconds: Double = 0.0,
+    val avgSpeedDistanceKm: Double = distanceKm,
+    val avgSpeedElapsedSeconds: Double = elapsedSeconds,
     val fuelUsedLiters: Double = 0.0,
     val maxSpeedKmh: Double = 0.0,
     val maxCoolantC: Double? = null,
@@ -21,7 +23,7 @@ data class TripState(
     val lastUpdatedEpochMs: Long = 0L
 ) {
     val averageSpeedKmh: Double
-        get() = if (elapsedSeconds > 1.0) (distanceKm / (elapsedSeconds / 3600.0)) else 0.0
+        get() = if (avgSpeedElapsedSeconds > 1.0) (avgSpeedDistanceKm / (avgSpeedElapsedSeconds / 3600.0)) else 0.0
 
     val averageKmPerL: Double?
         get() = if (fuelUsedLiters > 0.005 && distanceKm > 0.05) {

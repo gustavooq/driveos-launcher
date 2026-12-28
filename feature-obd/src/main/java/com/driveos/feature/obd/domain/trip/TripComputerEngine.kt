@@ -58,6 +58,15 @@ class TripComputerEngine {
         return state
     }
 
+    fun resetAverageSpeed(nowMs: Long = state.lastUpdatedEpochMs): TripState {
+        state = state.copy(
+            avgSpeedDistanceKm = 0.0,
+            avgSpeedElapsedSeconds = 0.0,
+            lastUpdatedEpochMs = if (nowMs > 0L) nowMs else state.lastUpdatedEpochMs
+        )
+        return state
+    }
+
     fun update(snapshot: ObdSnapshot, profile: UnifiedVehicleProfile, nowMs: Long): TripState {
         val prevMs = lastSampleMs
         val dtSec = if (prevMs != null && nowMs > prevMs) {
@@ -73,13 +82,16 @@ class TripComputerEngine {
 
         // Distance (trapezoidal integration) & speed metrics
         var newDistanceKm = state.distanceKm
+        var newAvgSpeedDistanceKm = state.avgSpeedDistanceKm
         var newMovingSec = state.movingSeconds
         var newMaxSpeed = state.maxSpeedKmh
         if (speedKmh != null) {
             if (speedKmh > newMaxSpeed) newMaxSpeed = speedKmh
             if (dtSec > 0.0) {
                 val avgSegmentSpeed = if (lastSpeedKmh != null) (lastSpeedKmh!! + speedKmh) / 2.0 else speedKmh
-                newDistanceKm += avgSegmentSpeed * (dtSec / 3600.0)
+                val deltaDistance = avgSegmentSpeed * (dtSec / 3600.0)
+                newDistanceKm += deltaDistance
+                newAvgSpeedDistanceKm += deltaDistance
                 if (speedKmh >= MOVING_THRESHOLD_KMH) {
                     newMovingSec += dtSec
                 }
@@ -90,6 +102,11 @@ class TripComputerEngine {
         // Elapsed time advances only when engine is running or vehicle is moving
         val engineRunning = (rpm != null && rpm > 250.0) || (speedKmh != null && speedKmh >= MOVING_THRESHOLD_KMH)
         val newElapsedSec = if (engineRunning && dtSec > 0.0) state.elapsedSeconds + dtSec else state.elapsedSeconds
+        val newAvgSpeedElapsedSec = if (engineRunning && dtSec > 0.0) {
+            state.avgSpeedElapsedSeconds + dtSec
+        } else {
+            state.avgSpeedElapsedSeconds
+        }
 
         // Max coolant temperature
         val newMaxCoolant = when {
@@ -118,6 +135,8 @@ class TripComputerEngine {
             distanceKm = newDistanceKm,
             elapsedSeconds = newElapsedSec,
             movingSeconds = newMovingSec,
+            avgSpeedDistanceKm = newAvgSpeedDistanceKm,
+            avgSpeedElapsedSeconds = newAvgSpeedElapsedSec,
             fuelUsedLiters = newFuelUsed,
             maxSpeedKmh = newMaxSpeed,
             maxCoolantC = newMaxCoolant,
