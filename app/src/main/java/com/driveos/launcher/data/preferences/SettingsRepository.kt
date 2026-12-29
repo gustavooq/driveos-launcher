@@ -109,7 +109,12 @@ class SettingsRepository(private val context: Context) {
                 ?: LauncherSettings.NATIVE_MUSIC_TOKEN,
             customFallbackCoverPath = prefs[Keys.CUSTOM_FALLBACK_COVER_PATH],
             lastMediaPackage = prefs[Keys.LAST_MEDIA_PACKAGE],
-            favoriteApps = FavoritesSlotManager.ensureInvariant(decodeFavoriteMap(prefs[Keys.FAVORITE_APPS])),
+            favoriteApps = decodeFavoriteMap(prefs[Keys.FAVORITE_APPS]).let { rawFavs ->
+                FavoritesSlotManager.ensureInvariant(
+                    raw = rawFavs,
+                    includeNativeGps = rawFavs.values.any { it.trim() == LauncherSettings.NATIVE_GPS_TOKEN }
+                )
+            },
             hiddenApps = decodeList(prefs[Keys.HIDDEN_APPS]).toSet(),
             drawerCustomOrder = decodeList(prefs[Keys.DRAWER_CUSTOM_ORDER]),
             drawerIconSize = DrawerIconSize.fromId(prefs[Keys.DRAWER_ICON_SIZE]),

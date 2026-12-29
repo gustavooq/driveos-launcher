@@ -42,10 +42,11 @@ object FavoritesSlotManager {
         }
 
         if (includeNativeGps && gpsSlot == null) {
+            // Only insert Native GPS if there is a free slot — never overwrite/delete a user's favorite app!
             val firstFreeSlot = (0..VALID_SLOT_RANGE_END).firstOrNull { it !in cleaned }
-                ?: (0..VALID_SLOT_RANGE_END).firstOrNull { cleaned[it] != LauncherSettings.NATIVE_MUSIC_TOKEN }
-                ?: 1
-            cleaned[firstFreeSlot] = LauncherSettings.NATIVE_GPS_TOKEN
+            if (firstFreeSlot != null) {
+                cleaned[firstFreeSlot] = LauncherSettings.NATIVE_GPS_TOKEN
+            }
         }
 
         return cleaned.toMap()

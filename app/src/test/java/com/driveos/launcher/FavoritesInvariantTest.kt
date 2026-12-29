@@ -156,14 +156,14 @@ class FavoritesInvariantTest {
     }
 
     @Test
-    fun ensureInvariant_nativeGpsEnabledAndFull_preservesMusicAndInsertsGps() {
+    fun ensureInvariant_nativeGpsEnabledAndFull_neverOverwritesUserFavorites() {
         val gps = LauncherSettings.NATIVE_GPS_TOKEN
         val full = (0..FavoritesSlotManager.VALID_SLOT_RANGE_END).associateWith {
             if (it == 0) music else "com.app.$it/.Main"
         }
         val result = FavoritesSlotManager.ensureInvariant(full, includeNativeGps = true)
         assertEquals(music, result[0])
-        assertEquals(1, result.values.count { it == gps })
-        assertEquals(7, result.size)
+        assertEquals(0, result.values.count { it == gps })
+        assertEquals(full, result)
     }
 }
