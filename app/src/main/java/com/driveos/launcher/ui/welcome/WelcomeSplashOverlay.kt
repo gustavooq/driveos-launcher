@@ -26,12 +26,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +42,7 @@ import coil.request.ImageRequest
 import com.driveos.core.telemetry.UnifiedVehicleProfile
 import com.driveos.core.ui.theme.LocalDriveOsTheme
 import com.driveos.launcher.R
+import com.driveos.launcher.data.model.WelcomeAnimationStyle
 import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Calendar
@@ -52,6 +55,106 @@ fun greetingForHour(hourOfDay: Int): String = when (hourOfDay) {
 
 @Composable
 fun WelcomeSplashOverlay(
+    vehicleProfile: UnifiedVehicleProfile,
+    animationStyle: WelcomeAnimationStyle = WelcomeAnimationStyle.DRIVEOS_SHIMMER,
+    onFinished: () -> Unit
+) {
+    if (animationStyle == WelcomeAnimationStyle.DRIVEOS_SHIMMER) {
+        DriveOsShimmerSplash(onFinished = onFinished)
+        return
+    }
+    ClassicWelcomeSplash(
+        vehicleProfile = vehicleProfile,
+        onFinished = onFinished
+    )
+}
+
+@Composable
+private fun DriveOsShimmerSplash(onFinished: () -> Unit) {
+    val theme = LocalDriveOsTheme.current
+    val alphaAnim = remember { Animatable(0f) }
+    val sweepAnim = remember { Animatable(-0.35f) }
+
+    LaunchedEffect(Unit) {
+        alphaAnim.animateTo(1f, animationSpec = tween(260, easing = FastOutSlowInEasing))
+    }
+    LaunchedEffect(Unit) {
+        sweepAnim.animateTo(1.35f, animationSpec = tween(920, easing = FastOutSlowInEasing))
+        delay(220L)
+        alphaAnim.animateTo(0f, animationSpec = tween(180, easing = FastOutSlowInEasing))
+        onFinished()
+    }
+
+    val p = sweepAnim.value
+    val metallicBrush = Brush.linearGradient(
+        colorStops = arrayOf(
+            (p - 0.28f).coerceIn(0f, 1f) to Color(0xFF6B778C),
+            (p - 0.08f).coerceIn(0f, 1f) to Color(0xFFD8E2F0),
+            p.coerceIn(0f, 1f) to Color.White,
+            (p + 0.08f).coerceIn(0f, 1f) to Color(0xFFB8C6DB),
+            (p + 0.28f).coerceIn(0f, 1f) to Color(0xFF5D697D)
+        ),
+        start = Offset(0f, 0f),
+        end = Offset(900f, 220f)
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF06080D))
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = onFinished
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            theme.accent.copy(alpha = 0.14f * alphaAnim.value),
+                            Color.Transparent
+                        ),
+                        radius = 650f
+                    )
+                )
+        )
+        Column(
+            modifier = Modifier.graphicsLayer {
+                alpha = alphaAnim.value
+                scaleX = 0.96f + 0.04f * alphaAnim.value
+                scaleY = 0.96f + 0.04f * alphaAnim.value
+            },
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "DriveOS",
+                style = TextStyle(
+                    brush = metallicBrush,
+                    fontFamily = theme.displayFont,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 72.sp,
+                    letterSpacing = 3.sp
+                )
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "AUTOMOTIVE LAUNCHER",
+                color = Color(0xFF8B99B0).copy(alpha = 0.72f),
+                fontFamily = theme.uiFont,
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                letterSpacing = 4.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClassicWelcomeSplash(
     vehicleProfile: UnifiedVehicleProfile,
     onFinished: () -> Unit
 ) {

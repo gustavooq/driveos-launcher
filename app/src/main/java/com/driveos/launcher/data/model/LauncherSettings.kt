@@ -127,6 +127,40 @@ enum class BmwVehicleMetric(val id: String, val label: String) {
     }
 }
 
+enum class WelcomeAnimationStyle(val id: String, val label: String) {
+    DRIVEOS_SHIMMER("driveos_shimmer", "DriveOS (Reflexo)"),
+    CLASSIC_LOGO("classic_logo", "Clássica (Carro/Logo)");
+
+    companion object {
+        fun fromId(id: String?): WelcomeAnimationStyle =
+            entries.firstOrNull { it.id == id } ?: DRIVEOS_SHIMMER
+    }
+}
+
+enum class DefaultMediaCoverStyle(val id: String, val label: String) {
+    VINYL_DARK("vinyl_dark", "Vinil Dark"),
+    NEON_WAVES("neon_waves", "Ondas Neon"),
+    EQUALIZER_MINIMAL("equalizer_minimal", "Equalizador"),
+    NIGHT_COCKPIT("night_cockpit", "Cockpit"),
+    DRIVEOS_GRADIENT("driveos_gradient", "DriveOS");
+
+    companion object {
+        fun fromId(id: String?): DefaultMediaCoverStyle =
+            entries.firstOrNull { it.id == id } ?: VINYL_DARK
+    }
+}
+
+enum class FontScalePreset(val id: String, val label: String, val factor: Float) {
+    COMPACT("compact", "Compacto", 0.86f),
+    NORMAL("normal", "Normal", 1.0f),
+    LARGE("large", "Grande", 1.15f);
+
+    companion object {
+        fun fromId(id: String?): FontScalePreset =
+            entries.firstOrNull { it.id == id } ?: NORMAL
+    }
+}
+
 data class LauncherSettings(
     val useAlbumAccentColor: Boolean = true,
     val fixedAccentColorHex: Long = DriveOsPalettes.DEFAULT_ACCENT,
@@ -166,6 +200,12 @@ data class LauncherSettings(
     val bmwVehicleSlot1: BmwVehicleMetric = BmwVehicleMetric.RANGE,
     val bmwVehicleSlot2: BmwVehicleMetric = BmwVehicleMetric.COOLANT,
     val bmwVehicleSlot3: BmwVehicleMetric = BmwVehicleMetric.STATUS,
+    val pioneerMenuSlots: List<String> = DEFAULT_PIONEER_MENU_SLOTS,
+    val welcomeAnimationStyle: WelcomeAnimationStyle = WelcomeAnimationStyle.DRIVEOS_SHIMMER,
+    val defaultMediaCoverStyle: DefaultMediaCoverStyle = DefaultMediaCoverStyle.VINYL_DARK,
+    val vwPlayFontScale: FontScalePreset = FontScalePreset.NORMAL,
+    val playerFontScale: FontScalePreset = FontScalePreset.NORMAL,
+    val telemetryConsentEnabled: Boolean = false,
     val onboardingCompleted: Boolean = true
 ) {
     val hasHomeDestination: Boolean
@@ -179,6 +219,19 @@ data class LauncherSettings(
         const val WAZE_PACKAGE = "com.waze"
         const val NATIVE_MUSIC_TOKEN = "internal://driveos/music"
         const val NATIVE_GPS_TOKEN = "internal://driveos/gps"
+        const val PIONEER_PHONE_TOKEN = "internal://driveos/phone"
+        const val PIONEER_RADIO_TOKEN = "internal://driveos/radio"
+        const val PIONEER_APPS_TOKEN = "internal://driveos/apps"
+        const val PIONEER_SETTINGS_TOKEN = "internal://driveos/settings"
+        const val MAX_PIONEER_MENU_SLOTS = 8
+        val DEFAULT_PIONEER_MENU_SLOTS: List<String> = listOf(
+            NATIVE_MUSIC_TOKEN,
+            NATIVE_GPS_TOKEN,
+            PIONEER_PHONE_TOKEN,
+            PIONEER_RADIO_TOKEN,
+            PIONEER_APPS_TOKEN,
+            PIONEER_SETTINGS_TOKEN
+        )
         const val MAX_FAVORITE_SLOTS = 7
     }
 }

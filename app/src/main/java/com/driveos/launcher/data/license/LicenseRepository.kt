@@ -27,6 +27,7 @@ class LicenseRepository(
         val TIER = stringPreferencesKey("license_tier")
         val MASKED_KEY = stringPreferencesKey("license_masked_key")
         val ACTIVATED_AT_MS = longPreferencesKey("license_activated_at_ms")
+        val EXPIRES_AT_MS = longPreferencesKey("license_expires_at_ms")
         val SOURCE = stringPreferencesKey("license_source")
         val DEVICE_ID = stringPreferencesKey("license_device_id")
         val INTEGRITY_TAG = stringPreferencesKey("license_integrity_tag")
@@ -78,6 +79,7 @@ class LicenseRepository(
             prefs.remove(Keys.TIER)
             prefs.remove(Keys.MASKED_KEY)
             prefs.remove(Keys.ACTIVATED_AT_MS)
+            prefs.remove(Keys.EXPIRES_AT_MS)
             prefs.remove(Keys.SOURCE)
             prefs.remove(Keys.INTEGRITY_TAG)
         }
@@ -100,6 +102,11 @@ class LicenseRepository(
                 prefs.remove(Keys.MASKED_KEY)
             }
             prefs[Keys.ACTIVATED_AT_MS] = activatedAt
+            if (state.expiresAtEpochMs != null && state.expiresAtEpochMs > 0L) {
+                prefs[Keys.EXPIRES_AT_MS] = state.expiresAtEpochMs
+            } else {
+                prefs.remove(Keys.EXPIRES_AT_MS)
+            }
             prefs[Keys.SOURCE] = state.source.name
             prefs[Keys.INTEGRITY_TAG] = tag
         }
@@ -131,6 +138,7 @@ class LicenseRepository(
             tier = tier,
             maskedKey = prefs[Keys.MASKED_KEY],
             activatedAtEpochMs = activatedAt,
+            expiresAtEpochMs = prefs[Keys.EXPIRES_AT_MS],
             source = source,
             deviceId = deviceId
         )

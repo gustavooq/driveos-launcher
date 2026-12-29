@@ -78,6 +78,7 @@ internal object MusicPermissionHelper {
 @Composable
 fun MusicFeatureScreen(
     entryScreen: MusicEntryScreen = MusicEntryScreen.AUTO,
+    playerFontScale: Float = 1.0f,
     onBackToLauncher: () -> Unit,
     onOpenMusicSettings: () -> Unit
 ) {
@@ -146,6 +147,7 @@ fun MusicFeatureScreen(
             PlayerScreen(
                 state = state,
                 queueTracks = queueTracks,
+                playerFontScale = playerFontScale,
                 onBackToLibrary = { viewModel.navigateTo(AppScreen.LIBRARY) },
                 onBackToLauncher = onBackToLauncher,
                 onOpenSettings = onOpenMusicSettings,

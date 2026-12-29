@@ -100,4 +100,30 @@ class LicenseManagerTest {
             assertTrue(master.hasAccess(feature))
         }
     }
+
+    @Test
+    fun `promotional license expires cleanly and reverts to FREE`() {
+        val futureMs = System.currentTimeMillis() + 86_400_000L
+        val activePromo = LicenseState(
+            tier = LicenseTier.PRO,
+            source = LicenseSource.REMOTE_CACHE,
+            expiresAtEpochMs = futureMs
+        )
+        assertFalse(activePromo.isExpired)
+        assertTrue(activePromo.isPro)
+        assertEquals("PRO · PROMO", activePromo.badgeLabel)
+
+        val pastMs = System.currentTimeMillis() - 60_000L
+        val expiredPromo = LicenseState(
+            tier = LicenseTier.PRO,
+            source = LicenseSource.REMOTE_CACHE,
+            expiresAtEpochMs = pastMs
+        )
+        assertTrue(expiredPromo.isExpired)
+        assertFalse(expiredPromo.isPro)
+        assertEquals("EXPIRADA", expiredPromo.badgeLabel)
+        ProFeature.entries.forEach { feature ->
+            assertFalse(expiredPromo.hasAccess(feature))
+        }
+    }
 }

@@ -11,7 +11,9 @@ import com.driveos.core.ui.theme.ReadingScale
 import com.driveos.core.ui.theme.ThemeColorMode
 import com.driveos.feature.gps.data.preferences.GpsSettings
 import com.driveos.feature.gps.domain.radar.RadarImportMode
+import com.driveos.feature.obd.data.preferences.ClusterFontScale
 import com.driveos.feature.obd.data.preferences.ObdSettings
+import com.driveos.feature.obd.data.preferences.RangeCalculationMode
 import com.driveos.feature.obd.domain.model.AlertType
 import com.driveos.feature.obd.domain.model.DashboardLayoutPreset
 import com.driveos.feature.obd.obd.model.ObdPidCatalog
@@ -24,12 +26,15 @@ import com.driveos.launcher.data.model.BmwVehicleMetric
 import com.driveos.launcher.data.model.ClockAlignment
 import com.driveos.launcher.data.model.ClockFormat
 import com.driveos.launcher.data.model.ClockSize
+import com.driveos.launcher.data.model.DefaultMediaCoverStyle
 import com.driveos.launcher.data.model.DrawerIconSize
+import com.driveos.launcher.data.model.FontScalePreset
 import com.driveos.launcher.data.model.HomeDisplayMode
 import com.driveos.launcher.data.model.LauncherSettings
 import com.driveos.launcher.data.model.PrimaryCardSlot
 import com.driveos.launcher.data.model.SecondaryBottomSlot
 import com.driveos.launcher.data.model.SecondaryTopSlot
+import com.driveos.launcher.data.model.WelcomeAnimationStyle
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -170,6 +175,12 @@ object DriveOsBackupSerializer {
         put("bmwVehicleSlot1", s.bmwVehicleSlot1.id)
         put("bmwVehicleSlot2", s.bmwVehicleSlot2.id)
         put("bmwVehicleSlot3", s.bmwVehicleSlot3.id)
+        put("pioneerMenuSlots", JSONArray(s.pioneerMenuSlots))
+        put("welcomeAnimationStyle", s.welcomeAnimationStyle.id)
+        put("defaultMediaCoverStyle", s.defaultMediaCoverStyle.id)
+        put("vwPlayFontScale", s.vwPlayFontScale.id)
+        put("playerFontScale", s.playerFontScale.id)
+        put("telemetryConsentEnabled", s.telemetryConsentEnabled)
         put("favoriteApps", JSONObject().apply {
             s.favoriteApps.forEach { (slot, component) -> put(slot.toString(), component) }
         })
@@ -193,6 +204,9 @@ object DriveOsBackupSerializer {
         }
         val hidden = decodeStringArray(obj.optJSONArray("hiddenApps")).toSet()
         val drawerOrder = decodeStringArray(obj.optJSONArray("drawerCustomOrder"))
+        val pioneerSlots = decodeStringArray(obj.optJSONArray("pioneerMenuSlots"))
+            .take(LauncherSettings.MAX_PIONEER_MENU_SLOTS)
+            .ifEmpty { LauncherSettings.DEFAULT_PIONEER_MENU_SLOTS }
 
         val rawFontPreset = FontPreset.fromId(obj.optString("fontPreset", FontPreset.OEM_CLEAN.id))
         val safeFontPreset = if (rawFontPreset == FontPreset.CUSTOM) FontPreset.OEM_CLEAN else rawFontPreset
@@ -237,6 +251,12 @@ object DriveOsBackupSerializer {
             bmwVehicleSlot1 = BmwVehicleMetric.fromId(obj.optString("bmwVehicleSlot1", BmwVehicleMetric.RANGE.id)),
             bmwVehicleSlot2 = BmwVehicleMetric.fromId(obj.optString("bmwVehicleSlot2", BmwVehicleMetric.COOLANT.id)),
             bmwVehicleSlot3 = BmwVehicleMetric.fromId(obj.optString("bmwVehicleSlot3", BmwVehicleMetric.STATUS.id)),
+            pioneerMenuSlots = pioneerSlots,
+            welcomeAnimationStyle = WelcomeAnimationStyle.fromId(obj.optString("welcomeAnimationStyle")),
+            defaultMediaCoverStyle = DefaultMediaCoverStyle.fromId(obj.optString("defaultMediaCoverStyle")),
+            vwPlayFontScale = FontScalePreset.fromId(obj.optString("vwPlayFontScale")),
+            playerFontScale = FontScalePreset.fromId(obj.optString("playerFontScale")),
+            telemetryConsentEnabled = obj.optBoolean("telemetryConsentEnabled", false),
             onboardingCompleted = true
         )
     }
@@ -297,6 +317,8 @@ object DriveOsBackupSerializer {
         put("simulatorEnabled", o.simulatorEnabled)
         put("simulatorScenario", o.simulatorScenario.name)
         put("speedSourcePreference", o.speedSourcePreference.id)
+        put("rangeCalculationMode", o.rangeCalculationMode.id)
+        put("clusterFontScale", o.clusterFontScale.id)
     }
 
     private fun decodeObd(obj: JSONObject): ObdSettings {
@@ -325,7 +347,9 @@ object DriveOsBackupSerializer {
             disabledAlertTypes = disabledAlerts,
             simulatorEnabled = obj.optBoolean("simulatorEnabled", false),
             simulatorScenario = scenario,
-            speedSourcePreference = SpeedSourcePreference.fromId(obj.optString("speedSourcePreference"))
+            speedSourcePreference = SpeedSourcePreference.fromId(obj.optString("speedSourcePreference")),
+            rangeCalculationMode = RangeCalculationMode.fromId(obj.optString("rangeCalculationMode")),
+            clusterFontScale = ClusterFontScale.fromId(obj.optString("clusterFontScale"))
         )
     }
 

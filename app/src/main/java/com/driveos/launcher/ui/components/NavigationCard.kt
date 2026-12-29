@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -429,8 +430,9 @@ private fun VehiclePreview(
                 contentDescription = "Veículo",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .fillMaxWidth(0.88f)
+                    .fillMaxHeight(0.84f)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             )
         }
         !hideDefaultVehicleImage -> {
@@ -439,8 +441,9 @@ private fun VehiclePreview(
                 contentDescription = "Veículo padrão",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .fillMaxWidth(0.88f)
+                    .fillMaxHeight(0.84f)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             )
         }
         else -> {

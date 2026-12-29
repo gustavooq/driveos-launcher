@@ -62,6 +62,8 @@ import com.driveos.core.ui.components.OemSegmentedControl
 import com.driveos.core.ui.components.OemSettingRow
 import com.driveos.core.ui.components.OemStatusBadge
 import com.driveos.core.ui.theme.LocalDriveOsTheme
+import com.driveos.feature.obd.data.preferences.ClusterFontScale
+import com.driveos.feature.obd.data.preferences.RangeCalculationMode
 import com.driveos.feature.obd.domain.model.AlertType
 import com.driveos.feature.obd.obd.model.SimulatorScenario
 import kotlinx.coroutines.delay
@@ -195,13 +197,28 @@ fun ObdSettingsSection(
                     OemSettingRow(
                         title = "Reconexão automática ao abrir",
                         subtitle = "Conecta ao último adaptador salvo quando o DriveOS abrir ou acordar.",
-                        showDivider = false,
                         trailing = {
                             ObdSwitch(
                                 checked = settings.autoReconnectOnStart,
                                 onCheckedChange = viewModel::setAutoReconnect
                             )
                         }
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Tamanho da fonte dos clusters",
+                        color = palette.textPrimary,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OemSegmentedControl(
+                        options = ClusterFontScale.entries,
+                        selected = settings.clusterFontScale,
+                        labelProvider = { it.label },
+                        onSelect = viewModel::setClusterFontScale,
+                        fillWidth = true
                     )
                 }
 
@@ -338,6 +355,34 @@ fun ObdSettingsSection(
                                 }
                             }
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.surfaceElevated)
+                            .border(1.dp, palette.border, RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Guia rápido — Adaptador ELM327",
+                            color = palette.textPrimary,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            text = "• Adaptador testado e recomendado: ELM327 Bluetooth.\n" +
+                                "• Como conectar: plugue na porta OBD-II do veículo, ligue a ignição, pareie no Bluetooth do Android (PIN padrão 1234 ou 0000) e selecione acima.\n" +
+                                "• Atenção à senha Bluetooth: alguns adaptadores OBD têm senha fixa e a multimídia também possui senha própria. Se não parear, altere a senha Bluetooth nas configurações da multimídia para a mesma senha do OBD.",
+                            color = palette.textSecondary,
+                            fontFamily = theme.uiFont,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
+                        )
                     }
                 }
 
@@ -505,6 +550,20 @@ fun ObdSettingsSection(
             }
 
             ObdSettingsSubScreen.MOTOR -> {
+                OemCard(contentPadding = PaddingValues(16.dp)) {
+                    OemSectionTitle(
+                        title = "Cálculo do Alcance Estimado",
+                        subtitle = "Consumo médio (padrão) entrega autonomia mais estável; o instantâneo oscila conforme o acelerador."
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OemSegmentedControl(
+                        options = RangeCalculationMode.entries,
+                        selected = settings.rangeCalculationMode,
+                        labelProvider = { it.label },
+                        onSelect = viewModel::setRangeCalculationMode,
+                        fillWidth = true
+                    )
+                }
                 motorCalibrationContent?.invoke()
             }
 

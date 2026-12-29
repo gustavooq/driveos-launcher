@@ -762,12 +762,17 @@ class ObdRuntimeCoordinator(
                                     val clampedPct = fuelPct.coerceIn(0.0, 100.0)
                                     val liters = (clampedPct / 100.0) * latestVehicleProfile.tankCapacityLiters
                                     enrichedValues[ObdPidId.FUEL_LEVEL_LITERS] = liters
-                                    val referenceKmPerL = updatedTrip.averageKmPerL
-                                        ?: when (latestVehicleProfile.fuelType) {
-                                            com.driveos.core.telemetry.FuelType.ETHANOL_E100 -> 8.0
-                                            com.driveos.core.telemetry.FuelType.DIESEL -> 13.5
-                                            com.driveos.core.telemetry.FuelType.GASOLINE_E27 -> 11.0
-                                        }
+                                    val fallbackKmPerL = when (latestVehicleProfile.fuelType) {
+                                        com.driveos.core.telemetry.FuelType.ETHANOL_E100 -> 8.0
+                                        com.driveos.core.telemetry.FuelType.DIESEL -> 13.5
+                                        com.driveos.core.telemetry.FuelType.GASOLINE_E27 -> 11.0
+                                    }
+                                    val referenceKmPerL = when (latestSettings.rangeCalculationMode) {
+                                        com.driveos.feature.obd.data.preferences.RangeCalculationMode.INSTANT_CONSUMPTION ->
+                                            updatedTrip.instantKmPerL ?: updatedTrip.averageKmPerL ?: fallbackKmPerL
+                                        com.driveos.feature.obd.data.preferences.RangeCalculationMode.AVERAGE_CONSUMPTION ->
+                                            updatedTrip.averageKmPerL ?: fallbackKmPerL
+                                    }
                                     enrichedValues[ObdPidId.ESTIMATED_RANGE] = (liters * referenceKmPerL).coerceIn(0.0, 1999.0)
                                 }
                                 val finalSnap = newSnap.copy(values = enrichedValues)

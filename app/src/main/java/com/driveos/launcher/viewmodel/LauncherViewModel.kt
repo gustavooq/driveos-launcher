@@ -21,6 +21,7 @@ import com.driveos.core.ui.theme.ThemeColorMode
 import com.driveos.feature.music.ui.MusicEntryScreen
 import com.driveos.feature.obd.service.PermissionHelper
 import com.driveos.feature.obd.service.PermissionSummary
+import com.driveos.launcher.BuildConfig
 import com.driveos.launcher.DriveOsApplication
 import com.driveos.launcher.data.apps.InstalledAppsRepository
 import com.driveos.launcher.data.backup.DriveOsBackupManager
@@ -33,7 +34,9 @@ import com.driveos.launcher.data.model.BmwVehicleMetric
 import com.driveos.launcher.data.model.ClockAlignment
 import com.driveos.launcher.data.model.ClockFormat
 import com.driveos.launcher.data.model.ClockSize
+import com.driveos.launcher.data.model.DefaultMediaCoverStyle
 import com.driveos.launcher.data.model.DrawerIconSize
+import com.driveos.launcher.data.model.FontScalePreset
 import com.driveos.launcher.data.model.HomeDisplayMode
 import com.driveos.launcher.data.model.LauncherSettings
 import com.driveos.launcher.data.model.MediaState
@@ -42,8 +45,11 @@ import com.driveos.launcher.data.model.NotificationDiagnosticEntry
 import com.driveos.launcher.data.model.PrimaryCardSlot
 import com.driveos.launcher.data.model.SecondaryBottomSlot
 import com.driveos.launcher.data.model.SecondaryTopSlot
+import com.driveos.launcher.data.model.WelcomeAnimationStyle
 import com.driveos.launcher.data.preferences.SettingsRepository
 import com.driveos.launcher.data.storage.InternalFileStorage
+import com.driveos.launcher.data.telemetry.DeviceHardwareSpecs
+import com.driveos.launcher.data.telemetry.DeviceTelemetryReporter
 import com.driveos.launcher.service.CarNotificationListener
 import com.driveos.launcher.service.NotificationBridge
 import com.driveos.launcher.service.location.CompositeTelemetrySource
@@ -76,16 +82,18 @@ data class PermissionsStatus(
         get() = !hasNotificationAccess || !hasLocationPermission || !isDefaultLauncher
 }
 
-enum class SettingsTab(val label: String) {
-    PANEL("Painel"),
-    MUSIC("Música"),
-    OBD("OBD-II"),
-    GPS("GPS"),
+enum class SettingsTab(val label: String, val showInSidebar: Boolean = true) {
     APPEARANCE("Aparência"),
-    VEHICLE("Veículo"),
+    PANEL("Painel"),
     THEMES("Temas"),
+    MUSIC("Música"),
+    VEHICLE("Veículo"),
+    PRO_FEATURES("Recursos PRO"),
+    OBD("OBD-II", showInSidebar = false),
+    GPS("GPS Nativo", showInSidebar = false),
+    PERMISSIONS("Permissões"),
     INFO("Informações"),
-    PERMISSIONS("Permissões")
+    GO_PRO("Vire Pro")
 }
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
@@ -269,6 +277,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val workSavedFeedback: StateFlow<Boolean> = _workSavedFeedback.asStateFlow()
 
     private var coldLaunchWakeTriggered = false
+    private var telemetrySentThisSession = false
+
+    val hardwareSpecsPreview: DeviceHardwareSpecs by lazy {
+        val rawId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
+        DeviceTelemetryReporter.collectSpecs(context, rawId)
+    }
 
     init {
         refreshPermissions()
@@ -309,6 +323,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }
                 wasPro = state.isPro
             }
+        }
+        // Opt-in anonymous hardware telemetry (sends once per session when user consented)
+        viewModelScope.launch {
+            settings
+                .map { it.telemetryConsentEnabled }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    if (enabled && !telemetrySentThisSession) {
+                        telemetrySentThisSession = true
+                        DeviceTelemetryReporter.sendIfConfigured(
+                            specs = hardwareSpecsPreview,
+                            endpointUrl = BuildConfig.TELEMETRY_API_URL,
+                            apiKey = BuildConfig.LICENSE_API_KEY
+                        )
+                    }
+                }
         }
     }
 
@@ -638,6 +668,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsRepo.setBmwVehicleSlot(slotIndex, metric) }
     }
 
+    fun setPioneerMenuSlots(slots: List<String>) {
+        viewModelScope.launch { settingsRepo.setPioneerMenuSlots(slots) }
+    }
+
     fun setThemeColorMode(mode: ThemeColorMode) {
         viewModelScope.launch { settingsRepo.setThemeColorMode(mode) }
     }
@@ -936,6 +970,55 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             fileStorage.removeFallbackCoverImage()
             settingsRepo.setCustomFallbackCoverPath(null)
             showToast("Capa padrão restaurada")
+        }
+    }
+
+    fun setWelcomeAnimationStyle(style: WelcomeAnimationStyle) {
+        viewModelScope.launch { settingsRepo.setWelcomeAnimationStyle(style) }
+    }
+
+    fun setDefaultMediaCoverStyle(style: DefaultMediaCoverStyle) {
+        viewModelScope.launch { settingsRepo.setDefaultMediaCoverStyle(style) }
+    }
+
+    fun setVwPlayFontScale(scale: FontScalePreset) {
+        viewModelScope.launch { settingsRepo.setVwPlayFontScale(scale) }
+    }
+
+    fun setPlayerFontScale(scale: FontScalePreset) {
+        viewModelScope.launch { settingsRepo.setPlayerFontScale(scale) }
+    }
+
+    fun setTelemetryConsentEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepo.setTelemetryConsentEnabled(enabled)
+            if (enabled) {
+                telemetrySentThisSession = true
+                DeviceTelemetryReporter.sendIfConfigured(
+                    specs = hardwareSpecsPreview,
+                    endpointUrl = BuildConfig.TELEMETRY_API_URL,
+                    apiKey = BuildConfig.LICENSE_API_KEY
+                )
+                showToast("Envio de dados técnicos ativado ✓")
+            } else {
+                showToast("Envio de dados técnicos desativado")
+            }
+        }
+    }
+
+    fun openLauncherChooser() {
+        val homeSettings = Intent(Settings.ACTION_HOME_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (runCatching { context.startActivity(homeSettings) }.isSuccess) return
+        val chooser = Intent.createChooser(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+            "Escolher Launcher Padrão"
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (runCatching { context.startActivity(chooser) }.isFailure) {
+            openHomeSettings()
         }
     }
 

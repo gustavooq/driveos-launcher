@@ -85,6 +85,7 @@ import com.driveos.feature.music.ui.util.TimeFormatter
 fun PlayerScreen(
     state: MusicUiState,
     queueTracks: List<Track>,
+    playerFontScale: Float = 1.0f,
     onBackToLibrary: () -> Unit,
     onBackToLauncher: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -110,7 +111,7 @@ fun PlayerScreen(
 
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
-    val s = theme.scaleFactor
+    val s = (theme.scaleFactor * playerFontScale).coerceIn(0.82f, 1.28f)
     val isDark = theme.isDark
 
     var showQueueSheet by remember { mutableStateOf(false) }

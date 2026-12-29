@@ -11,7 +11,9 @@ import com.driveos.core.telemetry.FuelType
 import com.driveos.core.telemetry.SpeedSourcePreference
 import com.driveos.core.telemetry.TripTrackPoint
 import com.driveos.core.telemetry.UnifiedVehicleProfile
+import com.driveos.feature.obd.data.preferences.ClusterFontScale
 import com.driveos.feature.obd.data.preferences.ObdSettings
+import com.driveos.feature.obd.data.preferences.RangeCalculationMode
 import com.driveos.feature.obd.domain.model.ActiveAlert
 import com.driveos.feature.obd.domain.model.AlertType
 import com.driveos.feature.obd.domain.model.DashboardLayoutPreset
@@ -286,6 +288,14 @@ class ObdViewModel(application: Application) : AndroidViewModel(application) {
     // OBD Settings
     fun setSpeedSourcePreference(preference: SpeedSourcePreference) {
         viewModelScope.launch { settingsRepo.setSpeedSourcePreference(preference) }
+    }
+
+    fun setRangeCalculationMode(mode: RangeCalculationMode) {
+        viewModelScope.launch { settingsRepo.setRangeCalculationMode(mode) }
+    }
+
+    fun setClusterFontScale(scale: ClusterFontScale) {
+        viewModelScope.launch { settingsRepo.setClusterFontScale(scale) }
     }
 
     fun setShowObdOnHome(enabled: Boolean) {

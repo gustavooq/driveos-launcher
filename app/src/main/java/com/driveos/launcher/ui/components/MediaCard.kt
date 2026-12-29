@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.driveos.core.ui.components.DefaultMediaCoverArtwork
 import com.driveos.core.ui.theme.LocalDriveOsTheme
 import com.driveos.core.ui.theme.contrastingTextColor
 import com.driveos.launcher.data.model.AppInfo
@@ -253,9 +254,9 @@ fun CompactMediaCard(
                 contentAlignment = Alignment.Center
             ) {
                 if (!mediaState.isActive && isNativeMusicIdle) {
-                    NativeMusicIcon(
-                        useOemIcons = useOemIcons,
-                        size = 52.dp
+                    DefaultMediaCoverArtwork(
+                        accentOverride = animatedAccent,
+                        modifier = Modifier.fillMaxSize()
                     )
                 } else {
                     AlbumArtOrFallback(
@@ -597,11 +598,13 @@ private fun IdleMediaContent(
                             .padding(horizontal = 16.dp, vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        NativeMusicIcon(
-                            useOemIcons = useOemIcons,
-                            size = 76.dp
+                        DefaultMediaCoverArtwork(
+                            accentOverride = accent,
+                            modifier = Modifier
+                                .size(86.dp)
+                                .clip(RoundedCornerShape(18.dp))
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = "Música",
                             color = palette.textPrimary,
@@ -759,38 +762,8 @@ fun DefaultAlbumArt(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
-    val theme = LocalDriveOsTheme.current
-    val baseDark = if (theme.isDark) Color(0xFF1A1F2B) else Color(0xFFE3E8F0)
-
-    Box(
-        modifier = modifier.background(
-            Brush.linearGradient(
-                colors = listOf(
-                    accent.copy(alpha = if (theme.isDark) 0.45f else 0.28f),
-                    baseDark
-                )
-            )
-        ),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize(0.76f)) {
-            val radius = size.minDimension / 2f
-            val center = Offset(size.width / 2f, size.height / 2f)
-            drawCircle(color = Color.Black.copy(alpha = 0.28f), radius = radius, center = center)
-            drawCircle(
-                color = Color.White.copy(alpha = 0.14f),
-                radius = radius * 0.78f,
-                center = center,
-                style = Stroke(width = 2.dp.toPx())
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.10f),
-                radius = radius * 0.56f,
-                center = center,
-                style = Stroke(width = 1.5.dp.toPx())
-            )
-            drawCircle(color = accent.copy(alpha = 0.75f), radius = radius * 0.30f, center = center)
-            drawCircle(color = baseDark, radius = radius * 0.09f, center = center)
-        }
-    }
+    DefaultMediaCoverArtwork(
+        accentOverride = accent,
+        modifier = modifier
+    )
 }

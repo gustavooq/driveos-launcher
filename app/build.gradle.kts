@@ -16,6 +16,9 @@ val licenseApiUrl: String = (project.findProperty("DRIVEOS_LICENSE_API_URL") as?
 val licenseApiKey: String = (project.findProperty("DRIVEOS_LICENSE_API_KEY") as? String)
     ?: localProps.getProperty("DRIVEOS_LICENSE_API_KEY")
     ?: ""
+val telemetryApiUrl: String = (project.findProperty("DRIVEOS_TELEMETRY_API_URL") as? String)
+    ?: localProps.getProperty("DRIVEOS_TELEMETRY_API_URL")
+    ?: ""
 
 android {
     namespace = "com.driveos.launcher"
@@ -36,6 +39,7 @@ android {
 
         buildConfigField("String", "LICENSE_API_URL", "\"${licenseApiUrl.replace("\"", "\\\"")}\"")
         buildConfigField("String", "LICENSE_API_KEY", "\"${licenseApiKey.replace("\"", "\\\"")}\"")
+        buildConfigField("String", "TELEMETRY_API_URL", "\"${telemetryApiUrl.replace("\"", "\\\"")}\"")
     }
 
     buildTypes {

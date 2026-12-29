@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -339,50 +340,42 @@ fun FavoritesPage(
                     footer = {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            TextButton(
+                            OutlinedButton(
                                 onClick = {
                                     menuSlot = null
                                     onRemoveFavoriteSlot(selectedSlot)
-                                }
-                            ) {
-                                Text("Remover", color = palette.critical, fontFamily = theme.uiFont)
-                            }
-                            OutlinedButton(
-                                onClick = { movingFromSlot = selectedSlot },
+                                },
                                 shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, palette.border)
+                                border = BorderStroke(1.dp, palette.critical.copy(alpha = 0.65f))
                             ) {
                                 Text(
-                                    text = "Mover posição",
-                                    color = palette.textPrimary,
+                                    text = "Apagar",
+                                    color = palette.critical,
                                     fontFamily = theme.uiFont,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                             Surface(
-                                onClick = {
-                                    menuSlot = null
-                                    onPickFavoriteSlot(selectedSlot)
-                                },
+                                onClick = { movingFromSlot = selectedSlot },
                                 shape = RoundedCornerShape(14.dp),
                                 color = theme.accent
                             ) {
                                 Text(
-                                    text = "Trocar app",
+                                    text = "Mover",
                                     color = theme.onAccent,
                                     fontFamily = theme.uiFont,
                                     fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
                                 )
                             }
                         }
                     }
                 ) {
                     Text(
-                        text = "Escolha se deseja trocar o app, mover de posição ou remover este atalho dos favoritos.",
+                        text = "Escolha \"Mover\" para mudar de posição ou \"Apagar\" para remover apenas dos favoritos (o app não será desinstalado).",
                         color = palette.textSecondary,
                         fontFamily = theme.uiFont,
                         fontSize = (15 * theme.scaleFactor).sp
@@ -549,14 +542,16 @@ private fun NativeMusicFavoriteTile(
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
     val shape = RoundedCornerShape(palette.cardCornerRadius)
+    val musicRedTint = if (theme.isDark) Color(0xFF281216) else Color(0xFFFDECEC)
+    val musicRedBorder = Color(0xFFDC2626).copy(alpha = if (theme.isDark) 0.55f else 0.42f)
 
     Surface(
         modifier = modifier
             .clip(shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = shape,
-        color = palette.surface,
-        border = BorderStroke(palette.cardBorderWidth, palette.border)
+        color = musicRedTint,
+        border = BorderStroke(1.2.dp, musicRedBorder)
     ) {
         Column(
             modifier = Modifier
@@ -594,14 +589,17 @@ private fun NativeGpsFavoriteTile(
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
     val shape = RoundedCornerShape(palette.cardCornerRadius)
+    val gpsBlue = Color(0xFF2563EB)
+    val gpsBlueTint = if (theme.isDark) Color(0xFF101C32) else Color(0xFFEAF2FF)
+    val gpsBlueBorder = gpsBlue.copy(alpha = if (theme.isDark) 0.55f else 0.42f)
 
     Surface(
         modifier = modifier
             .clip(shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = shape,
-        color = palette.surface,
-        border = BorderStroke(palette.cardBorderWidth, palette.border)
+        color = gpsBlueTint,
+        border = BorderStroke(1.2.dp, gpsBlueBorder)
     ) {
         Column(
             modifier = Modifier
@@ -614,13 +612,13 @@ private fun NativeGpsFavoriteTile(
                 modifier = Modifier
                     .size(64.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(theme.accentSoft),
+                    .background(gpsBlue.copy(alpha = if (theme.isDark) 0.28f else 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Navigation,
                     contentDescription = "GPS",
-                    tint = theme.accent,
+                    tint = if (theme.isDark) Color(0xFF60A5FA) else gpsBlue,
                     modifier = Modifier.size(34.dp)
                 )
             }

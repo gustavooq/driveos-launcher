@@ -55,7 +55,12 @@ fun DashboardPage(
     val vehicleProfile = homeThemeData.vehicleProfile
     val paddingModifier = Modifier
         .fillMaxSize()
-        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 10.dp)
+        .padding(
+            start = if (settings.fullscreenMode) 16.dp else 20.dp,
+            end = if (settings.fullscreenMode) 16.dp else 20.dp,
+            top = if (settings.fullscreenMode) 12.dp else 20.dp,
+            bottom = if (settings.fullscreenMode) 8.dp else 10.dp
+        )
 
     when (settings.homeDisplayMode) {
         HomeDisplayMode.MUSIC_ONLY -> MediaCard(

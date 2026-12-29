@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.driveos.core.telemetry.HomeThemeData
+import com.driveos.core.ui.components.DefaultMediaCoverArtwork
 import com.driveos.core.ui.theme.LocalDriveOsTheme
 import com.driveos.launcher.R
 import com.driveos.launcher.data.model.ClockFormat
@@ -112,6 +113,7 @@ fun VwPlayDashboardPage(
 ) {
     val theme = LocalDriveOsTheme.current
     val isDark = theme.isDark
+    val vwScale = settings.vwPlayFontScale.factor
     val obd = homeThemeData.obdTelemetry
     val vehicle = homeThemeData.vehicleProfile
 
@@ -442,7 +444,7 @@ fun VwPlayDashboardPage(
                                         color = secondaryText,
                                         fontFamily = theme.uiFont,
                                         fontWeight = FontWeight.Medium,
-                                        fontSize = if (isCompact) 15.sp else 18.sp
+                                        fontSize = ((if (isCompact) 14f else 17f) * vwScale).sp
                                     )
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -452,7 +454,7 @@ fun VwPlayDashboardPage(
                                             imageVector = Icons.Outlined.LocalGasStation,
                                             contentDescription = null,
                                             tint = primaryText.copy(alpha = 0.88f),
-                                            modifier = Modifier.size(if (isCompact) 28.dp else 34.dp)
+                                            modifier = Modifier.size(if (isCompact) 26.dp else 32.dp)
                                         )
                                         Row(verticalAlignment = Alignment.Bottom) {
                                             Text(
@@ -460,8 +462,9 @@ fun VwPlayDashboardPage(
                                                 color = primaryText,
                                                 fontFamily = theme.numericFont,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = if (isCompact) 32.sp else 42.sp,
-                                                lineHeight = if (isCompact) 34.sp else 44.sp
+                                                fontSize = ((if (isCompact) 30f else 38f) * vwScale).sp,
+                                                lineHeight = ((if (isCompact) 32f else 40f) * vwScale).sp,
+                                                maxLines = 1
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
@@ -469,8 +472,8 @@ fun VwPlayDashboardPage(
                                                 color = secondaryText,
                                                 fontFamily = theme.uiFont,
                                                 fontWeight = FontWeight.Medium,
-                                                fontSize = if (isCompact) 16.sp else 20.sp,
-                                                modifier = Modifier.padding(bottom = 5.dp)
+                                                fontSize = ((if (isCompact) 15f else 18f) * vwScale).sp,
+                                                modifier = Modifier.padding(bottom = 4.dp)
                                             )
                                         }
                                     }
@@ -509,21 +512,29 @@ fun VwPlayDashboardPage(
                                         val liveSpeed = obd.speedKmh
                                             ?: (navigationState as? NavigationState.Idle)?.speedKmh
                                             ?: homeThemeData.gpsTelemetry.currentSpeedKmh
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        val speedSp = ((if (isCompact) 66f else 84f) * vwScale).coerceIn(52f, 102f)
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
                                             Text(
                                                 text = "$liveSpeed",
                                                 color = primaryText,
                                                 fontFamily = theme.numericFont,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = if (isCompact) 72.sp else 92.sp,
-                                                lineHeight = if (isCompact) 74.sp else 94.sp
+                                                fontSize = speedSp.sp,
+                                                lineHeight = (speedSp * 1.04f).sp,
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
+                                            Spacer(modifier = Modifier.height(2.dp))
                                             Text(
                                                 text = "km/h",
                                                 color = vwCyan,
                                                 fontFamily = theme.uiFont,
                                                 fontWeight = FontWeight.SemiBold,
-                                                fontSize = 18.sp
+                                                fontSize = (17f * vwScale).sp,
+                                                maxLines = 1
                                             )
                                         }
                                     } else {
@@ -537,16 +548,16 @@ fun VwPlayDashboardPage(
                                                 contentDescription = vehicle.name,
                                                 contentScale = ContentScale.Fit,
                                                 modifier = Modifier
-                                                    .fillMaxWidth(0.92f)
-                                                    .fillMaxHeight(0.88f)
+                                                    .fillMaxWidth(0.88f)
+                                                    .fillMaxHeight(0.82f)
                                             )
                                             !vehicle.hideDefaultVehicleImage -> Image(
                                                 painter = painterResource(id = R.drawable.default_vehicle),
                                                 contentDescription = vehicle.name,
                                                 contentScale = ContentScale.Fit,
                                                 modifier = Modifier
-                                                    .fillMaxWidth(0.92f)
-                                                    .fillMaxHeight(0.88f)
+                                                    .fillMaxWidth(0.88f)
+                                                    .fillMaxHeight(0.82f)
                                             )
                                             else -> Text(
                                                 text = vehicle.name,
@@ -587,6 +598,7 @@ fun VwPlayDashboardPage(
                         secondaryText = secondaryText,
                         iconTint = vwCyan,
                         isCompact = isCompact,
+                        fontScale = vwScale,
                         modifier = Modifier.weight(1f)
                     )
                     VwBottomMetricCell(
@@ -598,6 +610,7 @@ fun VwPlayDashboardPage(
                         secondaryText = secondaryText,
                         iconTint = vwCyan,
                         isCompact = isCompact,
+                        fontScale = vwScale,
                         modifier = Modifier.weight(1f)
                     )
                     VwBottomMetricCell(
@@ -609,6 +622,7 @@ fun VwPlayDashboardPage(
                         secondaryText = secondaryText,
                         iconTint = vwCyan,
                         isCompact = isCompact,
+                        fontScale = vwScale,
                         modifier = Modifier.weight(1f)
                     )
                     VwBottomMetricCell(
@@ -620,6 +634,7 @@ fun VwPlayDashboardPage(
                         secondaryText = secondaryText,
                         iconTint = vwCyan,
                         isCompact = isCompact,
+                        fontScale = vwScale,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -661,6 +676,7 @@ private fun VwBottomMetricCell(
     secondaryText: Color,
     iconTint: Color,
     isCompact: Boolean,
+    fontScale: Float = 1.0f,
     modifier: Modifier = Modifier
 ) {
     val theme = LocalDriveOsTheme.current
@@ -685,7 +701,7 @@ private fun VwBottomMetricCell(
                     color = primaryText,
                     fontFamily = theme.numericFont,
                     fontWeight = FontWeight.Bold,
-                    fontSize = if (isCompact) 17.sp else 21.sp,
+                    fontSize = ((if (isCompact) 16f else 20f) * fontScale).sp,
                     maxLines = 1
                 )
                 Spacer(modifier = Modifier.width(3.dp))
@@ -694,7 +710,7 @@ private fun VwBottomMetricCell(
                     color = secondaryText,
                     fontFamily = theme.uiFont,
                     fontWeight = FontWeight.Medium,
-                    fontSize = if (isCompact) 11.5.sp else 13.5.sp,
+                    fontSize = ((if (isCompact) 11f else 13f) * fontScale).sp,
                     modifier = Modifier.padding(bottom = 2.dp)
                 )
             }
@@ -704,7 +720,7 @@ private fun VwBottomMetricCell(
             color = secondaryText,
             fontFamily = theme.uiFont,
             fontWeight = FontWeight.Medium,
-            fontSize = if (isCompact) 11.5.sp else 13.sp,
+            fontSize = ((if (isCompact) 11f else 12.5f) * fontScale).sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -751,11 +767,9 @@ private fun VwMusicStage(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Icon(
-                    imageVector = Icons.Outlined.MusicNote,
-                    contentDescription = null,
-                    tint = vwCyan,
-                    modifier = Modifier.size(64.dp)
+                DefaultMediaCoverArtwork(
+                    accentOverride = vwCyan,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }

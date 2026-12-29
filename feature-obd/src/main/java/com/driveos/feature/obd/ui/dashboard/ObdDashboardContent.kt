@@ -180,6 +180,7 @@ fun ObdDashboardContent(
         }
 
         val onSlotSelect: (Int) -> Unit = { idx -> editingSlotIndex = idx }
+        val clusterFontScale = uiState.settings.clusterFontScale.factor
 
         Box(
             modifier = Modifier
@@ -191,6 +192,7 @@ fun ObdDashboardContent(
                     slots = slots,
                     snapshot = uiState.snapshot,
                     profile = uiState.vehicleProfile,
+                    fontScale = clusterFontScale,
                     isEditing = isEditingSlots,
                     animate = animate,
                     onSlotTapEdit = onSlotSelect
@@ -199,6 +201,7 @@ fun ObdDashboardContent(
                     slots = slots,
                     snapshot = uiState.snapshot,
                     profile = uiState.vehicleProfile,
+                    fontScale = clusterFontScale,
                     isEditing = isEditingSlots,
                     animate = animate,
                     onSlotTapEdit = onSlotSelect
@@ -207,6 +210,7 @@ fun ObdDashboardContent(
                     slots = slots,
                     snapshot = uiState.snapshot,
                     profile = uiState.vehicleProfile,
+                    fontScale = clusterFontScale,
                     isEditing = isEditingSlots,
                     animate = animate,
                     onSlotTapEdit = onSlotSelect
@@ -297,6 +301,7 @@ private fun ClusterLayout(
     slots: List<ObdPidId>,
     snapshot: ObdSnapshot,
     profile: UnifiedVehicleProfile,
+    fontScale: Float,
     isEditing: Boolean,
     animate: Boolean,
     onSlotTapEdit: (Int) -> Unit
@@ -319,6 +324,7 @@ private fun ClusterLayout(
                 pidId = safeSlots[0],
                 snapshot = snapshot,
                 profile = profile,
+                fontScale = fontScale,
                 isEditing = isEditing,
                 animate = animate,
                 onEdit = { onSlotTapEdit(0) },
@@ -330,6 +336,7 @@ private fun ClusterLayout(
                 pidId = safeSlots[1],
                 snapshot = snapshot,
                 profile = profile,
+                fontScale = fontScale,
                 isEditing = isEditing,
                 animate = animate,
                 onEdit = { onSlotTapEdit(1) },
@@ -355,6 +362,7 @@ private fun ClusterLayout(
                     pidId = safeSlots[2],
                     snapshot = snapshot,
                     profile = profile,
+                    fontScale = fontScale,
                     isEditing = isEditing,
                     animate = animate,
                     onEdit = { onSlotTapEdit(2) },
@@ -366,6 +374,7 @@ private fun ClusterLayout(
                     pidId = safeSlots[3],
                     snapshot = snapshot,
                     profile = profile,
+                    fontScale = fontScale,
                     isEditing = isEditing,
                     animate = animate,
                     onEdit = { onSlotTapEdit(3) },
@@ -384,6 +393,7 @@ private fun ClusterLayout(
                     pidId = safeSlots[4],
                     snapshot = snapshot,
                     profile = profile,
+                    fontScale = fontScale,
                     isEditing = isEditing,
                     animate = animate,
                     onEdit = { onSlotTapEdit(4) },
@@ -395,6 +405,7 @@ private fun ClusterLayout(
                     pidId = safeSlots[5],
                     snapshot = snapshot,
                     profile = profile,
+                    fontScale = fontScale,
                     isEditing = isEditing,
                     animate = animate,
                     onEdit = { onSlotTapEdit(5) },
@@ -412,6 +423,7 @@ private fun TechGridLayout(
     slots: List<ObdPidId>,
     snapshot: ObdSnapshot,
     profile: UnifiedVehicleProfile,
+    fontScale: Float,
     isEditing: Boolean,
     animate: Boolean,
     onSlotTapEdit: (Int) -> Unit
@@ -438,6 +450,7 @@ private fun TechGridLayout(
                         pidId = pid,
                         snapshot = snapshot,
                         profile = profile,
+                        fontScale = fontScale,
                         isEditing = isEditing,
                         animate = animate,
                         onEdit = { onSlotTapEdit(slotIdx) },
@@ -456,6 +469,7 @@ private fun MinimalRoadLayout(
     slots: List<ObdPidId>,
     snapshot: ObdSnapshot,
     profile: UnifiedVehicleProfile,
+    fontScale: Float,
     isEditing: Boolean,
     animate: Boolean,
     onSlotTapEdit: (Int) -> Unit
@@ -478,6 +492,7 @@ private fun MinimalRoadLayout(
                 pidId = safeSlots[0],
                 snapshot = snapshot,
                 profile = profile,
+                fontScale = fontScale,
                 isEditing = isEditing,
                 animate = animate,
                 onEdit = { onSlotTapEdit(0) },
@@ -489,6 +504,7 @@ private fun MinimalRoadLayout(
                 pidId = safeSlots[1],
                 snapshot = snapshot,
                 profile = profile,
+                fontScale = fontScale,
                 isEditing = isEditing,
                 animate = animate,
                 onEdit = { onSlotTapEdit(1) },
@@ -507,6 +523,7 @@ private fun MinimalRoadLayout(
                 pidId = safeSlots[2],
                 snapshot = snapshot,
                 profile = profile,
+                fontScale = fontScale,
                 isEditing = isEditing,
                 animate = animate,
                 onEdit = { onSlotTapEdit(2) },
@@ -518,6 +535,7 @@ private fun MinimalRoadLayout(
                 pidId = safeSlots[3],
                 snapshot = snapshot,
                 profile = profile,
+                fontScale = fontScale,
                 isEditing = isEditing,
                 animate = animate,
                 onEdit = { onSlotTapEdit(3) },
@@ -534,6 +552,7 @@ private fun HeroGaugeSlotCard(
     pidId: ObdPidId,
     snapshot: ObdSnapshot,
     profile: UnifiedVehicleProfile,
+    fontScale: Float,
     isEditing: Boolean,
     animate: Boolean,
     onEdit: () -> Unit,
@@ -571,6 +590,7 @@ private fun HeroGaugeSlotCard(
                 accentColor = accent,
                 warningFraction = warnFrac,
                 subtitle = if (isEditing) "Toque para trocar" else null,
+                fontScale = fontScale,
                 animate = animate,
                 modifier = Modifier.fillMaxSize()
             )
@@ -583,6 +603,7 @@ private fun MetricSlotCard(
     pidId: ObdPidId,
     snapshot: ObdSnapshot,
     profile: UnifiedVehicleProfile,
+    fontScale: Float,
     isEditing: Boolean,
     animate: Boolean,
     onEdit: () -> Unit,
@@ -615,7 +636,7 @@ private fun MetricSlotCard(
                     color = palette.textSecondary,
                     fontFamily = theme.uiFont,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp,
+                    fontSize = (11f * fontScale).coerceIn(9.5f, 13.5f).sp,
                     letterSpacing = 0.8.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -636,8 +657,8 @@ private fun MetricSlotCard(
             OemNumericValue(
                 value = def.formatValue(value),
                 unit = def.unit,
-                fontSize = 34.sp,
-                unitFontSize = 13.sp,
+                fontSize = (32f * fontScale).coerceIn(24f, 40f).sp,
+                unitFontSize = (13f * fontScale).coerceIn(10.5f, 16f).sp,
                 color = if (accent == palette.critical || accent == palette.warning) accent else palette.textPrimary
             )
 
@@ -658,6 +679,7 @@ private fun MinimalHeroTile(
     pidId: ObdPidId,
     snapshot: ObdSnapshot,
     profile: UnifiedVehicleProfile,
+    fontScale: Float,
     isEditing: Boolean,
     animate: Boolean,
     onEdit: () -> Unit,
@@ -690,7 +712,7 @@ private fun MinimalHeroTile(
                     color = palette.textSecondary,
                     fontFamily = theme.uiFont,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
+                    fontSize = (12f * fontScale).coerceIn(10f, 15f).sp,
                     letterSpacing = 0.8.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -708,8 +730,8 @@ private fun MinimalHeroTile(
             OemNumericValue(
                 value = def.formatValue(value),
                 unit = def.unit,
-                fontSize = 56.sp,
-                unitFontSize = 18.sp,
+                fontSize = (52f * fontScale).coerceIn(38f, 64f).sp,
+                unitFontSize = (17f * fontScale).coerceIn(13f, 22f).sp,
                 color = if (accent == palette.critical || accent == palette.warning) accent else palette.textPrimary
             )
 

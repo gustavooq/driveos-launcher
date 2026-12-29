@@ -37,20 +37,28 @@ data class LicenseState(
     val tier: LicenseTier = LicenseTier.FREE,
     val maskedKey: String? = null,
     val activatedAtEpochMs: Long? = null,
+    val expiresAtEpochMs: Long? = null,
     val source: LicenseSource = LicenseSource.NONE,
     val deviceId: String = ""
 ) {
+    val isExpired: Boolean
+        get() = tier == LicenseTier.PRO &&
+            expiresAtEpochMs != null &&
+            System.currentTimeMillis() > expiresAtEpochMs
+
     val isPro: Boolean
-        get() = tier == LicenseTier.PRO || tier == LicenseTier.PRO_MASTER
+        get() = tier == LicenseTier.PRO_MASTER || (tier == LicenseTier.PRO && !isExpired)
 
     val isMaster: Boolean
         get() = tier == LicenseTier.PRO_MASTER
 
     val badgeLabel: String
-        get() = when (tier) {
-            LicenseTier.FREE -> "GRÁTIS"
-            LicenseTier.PRO -> "PRO"
-            LicenseTier.PRO_MASTER -> "PRO · MASTER"
+        get() = when {
+            tier == LicenseTier.PRO_MASTER -> "PRO · MASTER"
+            tier == LicenseTier.PRO && isExpired -> "EXPIRADA"
+            tier == LicenseTier.PRO && expiresAtEpochMs != null -> "PRO · PROMO"
+            tier == LicenseTier.PRO -> "PRO"
+            else -> "GRÁTIS"
         }
 
     fun hasAccess(feature: ProFeature): Boolean = isPro

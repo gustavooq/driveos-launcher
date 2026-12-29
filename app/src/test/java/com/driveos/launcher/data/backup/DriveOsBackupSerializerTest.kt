@@ -10,7 +10,9 @@ import com.driveos.core.ui.theme.ReadingScale
 import com.driveos.core.ui.theme.ThemeColorMode
 import com.driveos.feature.gps.data.preferences.GpsSettings
 import com.driveos.feature.gps.domain.radar.RadarImportMode
+import com.driveos.feature.obd.data.preferences.ClusterFontScale
 import com.driveos.feature.obd.data.preferences.ObdSettings
+import com.driveos.feature.obd.data.preferences.RangeCalculationMode
 import com.driveos.feature.obd.domain.model.AlertType
 import com.driveos.feature.obd.domain.model.DashboardLayoutPreset
 import com.driveos.feature.obd.obd.model.SimulatorScenario
@@ -20,12 +22,15 @@ import com.driveos.launcher.data.model.BmwVehicleMetric
 import com.driveos.launcher.data.model.ClockAlignment
 import com.driveos.launcher.data.model.ClockFormat
 import com.driveos.launcher.data.model.ClockSize
+import com.driveos.launcher.data.model.DefaultMediaCoverStyle
 import com.driveos.launcher.data.model.DrawerIconSize
+import com.driveos.launcher.data.model.FontScalePreset
 import com.driveos.launcher.data.model.HomeDisplayMode
 import com.driveos.launcher.data.model.LauncherSettings
 import com.driveos.launcher.data.model.PrimaryCardSlot
 import com.driveos.launcher.data.model.SecondaryBottomSlot
 import com.driveos.launcher.data.model.SecondaryTopSlot
+import com.driveos.launcher.data.model.WelcomeAnimationStyle
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -77,6 +82,11 @@ class DriveOsBackupSerializerTest {
                 bmwVehicleSlot1 = BmwVehicleMetric.TANK_LITERS,
                 bmwVehicleSlot2 = BmwVehicleMetric.BATTERY,
                 bmwVehicleSlot3 = BmwVehicleMetric.AVG_FUEL,
+                welcomeAnimationStyle = WelcomeAnimationStyle.CLASSIC_LOGO,
+                defaultMediaCoverStyle = DefaultMediaCoverStyle.NEON_WAVES,
+                vwPlayFontScale = FontScalePreset.LARGE,
+                playerFontScale = FontScalePreset.COMPACT,
+                telemetryConsentEnabled = true,
                 onboardingCompleted = true
             ),
             vehicle = UnifiedVehicleProfile(
@@ -106,7 +116,9 @@ class DriveOsBackupSerializerTest {
                 disabledAlertTypes = setOf(AlertType.OVERVOLTAGE, AlertType.LOW_BATTERY_OFF),
                 simulatorEnabled = true,
                 simulatorScenario = SimulatorScenario.COLD_HIGH_RPM,
-                speedSourcePreference = SpeedSourcePreference.GPS_ONLY
+                speedSourcePreference = SpeedSourcePreference.GPS_ONLY,
+                rangeCalculationMode = RangeCalculationMode.INSTANT_CONSUMPTION,
+                clusterFontScale = ClusterFontScale.LARGE
             ),
             gps = GpsSettings(
                 nativeGpsEnabled = true,

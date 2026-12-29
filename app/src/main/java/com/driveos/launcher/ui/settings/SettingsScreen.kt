@@ -111,6 +111,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.driveos.core.telemetry.FuelType
 import com.driveos.core.telemetry.UnifiedVehicleProfile
+import com.driveos.core.ui.components.DefaultMediaCoverArtwork
 import com.driveos.core.ui.components.OemBottomSheetPanel
 import com.driveos.core.ui.components.OemCard
 import com.driveos.core.ui.components.OemSectionTitle
@@ -144,9 +145,13 @@ import com.driveos.launcher.data.model.BmwVehicleMetric
 import com.driveos.launcher.data.model.ClockAlignment
 import com.driveos.launcher.data.model.ClockFormat
 import com.driveos.launcher.data.model.ClockSize
+import com.driveos.launcher.data.model.DefaultMediaCoverStyle
+import com.driveos.launcher.data.model.FontScalePreset
 import com.driveos.launcher.data.model.HomeDisplayMode
 import com.driveos.launcher.data.model.LauncherSettings
 import com.driveos.launcher.data.model.NotificationDiagnosticEntry
+import com.driveos.launcher.data.model.WelcomeAnimationStyle
+import com.driveos.launcher.data.telemetry.DeviceHardwareSpecs
 import com.driveos.launcher.data.updates.AppReleaseInfo
 import com.driveos.launcher.data.updates.AppUpdateChecker
 import com.driveos.launcher.data.model.PrimaryCardSlot
@@ -190,6 +195,7 @@ fun SettingsScreen(
     onClockAlignmentChange: (ClockAlignment) -> Unit,
     onClockSizeChange: (ClockSize) -> Unit,
     onThemeChange: (String) -> Unit,
+    onVwPlayFontScaleChange: (FontScalePreset) -> Unit,
     onBmwAccentPresetChange: (BmwAccentPreset) -> Unit,
     onBmwClockCardModeChange: (BmwClockCardMode) -> Unit,
     onBmwVehicleSlotChange: (Int, BmwVehicleMetric) -> Unit,
@@ -205,6 +211,7 @@ fun SettingsScreen(
     onRemoveVehicleImage: () -> Unit,
     onRestoreDefaultVehicleImage: () -> Unit,
     onWelcomeEnabledChange: (Boolean) -> Unit,
+    onWelcomeAnimationStyleChange: (WelcomeAnimationStyle) -> Unit,
     onVehicleReturnDelayChange: (Int) -> Unit,
     onVehicleNameChange: (String) -> Unit,
     onImportBrandLogo: (Uri) -> Unit,
@@ -223,11 +230,12 @@ fun SettingsScreen(
     onDrivingModeBlockPopupsChange: (Boolean) -> Unit,
     onOpenMapsNotificationSettings: () -> Unit,
     onDefaultMusicSourceChange: (String) -> Unit,
-    onImportFallbackCover: (Uri) -> Unit,
-    onRemoveFallbackCover: () -> Unit,
+    onDefaultMediaCoverStyleChange: (DefaultMediaCoverStyle) -> Unit,
+    onPlayerFontScaleChange: (FontScalePreset) -> Unit,
     onRequestNotificationAccess: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onRequestDefaultLauncher: () -> Unit,
+    onOpenLauncherChooser: () -> Unit,
     onRequestAudioPermission: () -> Unit,
     onRequestBluetoothPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
@@ -243,12 +251,15 @@ fun SettingsScreen(
     onExportBackupToUri: (Uri, (Result<String>) -> Unit) -> Unit,
     onImportBackupFromUri: (Uri, (Result<String>) -> Unit) -> Unit,
     onExportBackupToDefault: ((Result<String>) -> Unit) -> Unit,
-    onImportBackupFromDefault: ((Result<String>) -> Unit) -> Unit
+    onImportBackupFromDefault: ((Result<String>) -> Unit) -> Unit,
+    hardwareSpecsPreview: DeviceHardwareSpecs,
+    onTelemetryConsentChange: (Boolean) -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
 
     var editingOemTheme by remember { mutableStateOf(false) }
+    var editingVwTheme by remember { mutableStateOf(false) }
     var editingBmwTheme by remember { mutableStateOf(false) }
     var panelSubScreen by remember { mutableStateOf(PanelSubScreen.NONE) }
     var showQuickGuide by remember { mutableStateOf(false) }
@@ -267,6 +278,7 @@ fun SettingsScreen(
     var showBackupSheet by remember { mutableStateOf(false) }
     var backupBusy by remember { mutableStateOf(false) }
     var backupStatusMessage by remember { mutableStateOf<String?>(null) }
+    var selectedTab by remember { mutableStateOf(initialTab) }
 
     BackHandler {
         when {
@@ -281,29 +293,31 @@ fun SettingsScreen(
             showQuickGuide -> showQuickGuide = false
             showUpdatesSubScreen -> showUpdatesSubScreen = false
             editingOemTheme -> editingOemTheme = false
+            editingVwTheme -> editingVwTheme = false
             editingBmwTheme -> editingBmwTheme = false
+            selectedTab == SettingsTab.OBD || selectedTab == SettingsTab.GPS -> selectedTab = SettingsTab.PRO_FEATURES
             else -> onBack()
         }
     }
 
     val visibleTabs = remember {
         listOf(
-            SettingsTab.PANEL,
-            SettingsTab.MUSIC,
-            SettingsTab.OBD,
-            SettingsTab.GPS,
             SettingsTab.APPEARANCE,
-            SettingsTab.VEHICLE,
+            SettingsTab.PANEL,
             SettingsTab.THEMES,
+            SettingsTab.MUSIC,
+            SettingsTab.VEHICLE,
+            SettingsTab.PRO_FEATURES,
             SettingsTab.PERMISSIONS,
-            SettingsTab.INFO
+            SettingsTab.INFO,
+            SettingsTab.GO_PRO
         )
     }
 
-    var selectedTab by remember { mutableStateOf(initialTab) }
     LaunchedEffect(initialTab) {
         selectedTab = initialTab
         editingOemTheme = false
+        editingVwTheme = false
         editingBmwTheme = false
         panelSubScreen = PanelSubScreen.NONE
         showQuickGuide = false
@@ -322,10 +336,6 @@ fun SettingsScreen(
     val brandLogoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) onImportBrandLogo(uri) }
-
-    val fallbackCoverPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) onImportFallbackCover(uri) }
 
     val backupExportPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -431,27 +441,38 @@ fun SettingsScreen(
                         .verticalScroll(rememberScrollState())
                 ) {
                     visibleTabs.forEach { tab ->
-                        val isSelected = selectedTab == tab
+                        val isSelected = selectedTab == tab ||
+                            (tab == SettingsTab.PRO_FEATURES && (selectedTab == SettingsTab.OBD || selectedTab == SettingsTab.GPS))
                         val icon = when (tab) {
+                            SettingsTab.APPEARANCE -> Icons.Outlined.Palette
                             SettingsTab.PANEL -> Icons.Outlined.Dashboard
+                            SettingsTab.THEMES -> Icons.Outlined.Tune
                             SettingsTab.MUSIC -> Icons.Outlined.LibraryMusic
+                            SettingsTab.VEHICLE -> Icons.Outlined.DirectionsCar
+                            SettingsTab.PRO_FEATURES -> Icons.Outlined.Speed
                             SettingsTab.OBD -> Icons.Outlined.Speed
                             SettingsTab.GPS -> Icons.Outlined.Navigation
-                            SettingsTab.APPEARANCE -> Icons.Outlined.Palette
-                            SettingsTab.VEHICLE -> Icons.Outlined.DirectionsCar
-                            SettingsTab.THEMES -> Icons.Outlined.Tune
-                            SettingsTab.INFO -> Icons.Outlined.Info
                             SettingsTab.PERMISSIONS -> Icons.Outlined.Security
+                            SettingsTab.INFO -> Icons.Outlined.Info
+                            SettingsTab.GO_PRO -> Icons.Outlined.Verified
+                        }
+                        val tabLabel = if (tab == SettingsTab.GO_PRO && licenseState.isPro) {
+                            "Licença PRO"
+                        } else {
+                            tab.label
                         }
                         SidebarNavItem(
-                            label = tab.label,
+                            label = tabLabel,
                             icon = icon,
                             selected = isSelected,
                             showDot = tab == SettingsTab.PERMISSIONS && permissions.hasAnyMissing,
-                            showProBadge = tab == SettingsTab.OBD && !licenseState.isPro,
+                            showProBadge = tab == SettingsTab.PRO_FEATURES && !licenseState.isPro,
+                            highlightAccent = tab == SettingsTab.GO_PRO,
                             onClick = {
                                 selectedTab = tab
                                 editingOemTheme = false
+                                editingVwTheme = false
+                                editingBmwTheme = false
                                 panelSubScreen = PanelSubScreen.NONE
                                 showQuickGuide = false
                                 showUpdatesSubScreen = false
@@ -593,6 +614,15 @@ fun SettingsScreen(
                         settings = settings,
                         onHomeDisplayModeChange = onHomeDisplayModeChange
                     )
+                } else if (selectedTab == SettingsTab.THEMES && editingVwTheme) {
+                    SubScreenHeader(
+                        title = "Tema Volkswagen (VW Play)",
+                        onBack = { editingVwTheme = false }
+                    )
+                    VwPlayThemeConfigSection(
+                        settings = settings,
+                        onVwPlayFontScaleChange = onVwPlayFontScaleChange
+                    )
                 } else if (selectedTab == SettingsTab.THEMES && editingBmwTheme) {
                     SubScreenHeader(
                         title = "Tema BMW iDrive",
@@ -605,14 +635,21 @@ fun SettingsScreen(
                         onBmwVehicleSlotChange = onBmwVehicleSlotChange
                     )
                 } else {
-                    Text(
-                        text = selectedTab.label,
-                        color = palette.textPrimary,
-                        fontFamily = theme.displayFont,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = (26 * theme.scaleFactor).coerceAtMost(32f).sp,
-                        modifier = Modifier.padding(bottom = 14.dp)
-                    )
+                    if (selectedTab == SettingsTab.OBD || selectedTab == SettingsTab.GPS) {
+                        SubScreenHeader(
+                            title = selectedTab.label,
+                            onBack = { selectedTab = SettingsTab.PRO_FEATURES }
+                        )
+                    } else {
+                        Text(
+                            text = if (selectedTab == SettingsTab.GO_PRO && licenseState.isPro) "Licença PRO" else selectedTab.label,
+                            color = palette.textPrimary,
+                            fontFamily = theme.displayFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = (26 * theme.scaleFactor).coerceAtMost(32f).sp,
+                            modifier = Modifier.padding(bottom = 14.dp)
+                        )
+                    }
 
                     when (selectedTab) {
                         SettingsTab.PANEL -> PanelSection(
@@ -628,9 +665,28 @@ fun SettingsScreen(
                             settings = settings,
                             installedApps = installedApps,
                             onOpenMusicPicker = { showMusicPickerSheet = true },
-                            onImportFallbackCoverClick = { fallbackCoverPicker.launch(arrayOf("image/*")) },
-                            onRemoveFallbackCover = onRemoveFallbackCover,
+                            onDefaultMediaCoverStyleChange = onDefaultMediaCoverStyleChange,
+                            onPlayerFontScaleChange = onPlayerFontScaleChange,
                             onRequestAudioPermission = onRequestAudioPermission
+                        )
+
+                        SettingsTab.PRO_FEATURES -> ProFeaturesHubSection(
+                            isPro = licenseState.isPro,
+                            onOpenObd = { selectedTab = SettingsTab.OBD },
+                            onOpenGps = { selectedTab = SettingsTab.GPS },
+                            onOpenGoPro = { selectedTab = SettingsTab.GO_PRO }
+                        )
+
+                        SettingsTab.GO_PRO -> VireProLandingSection(
+                            licenseState = licenseState,
+                            onOpenLicenseSheet = { showLicenseSheet = true },
+                            onCopyWhatsApp = {
+                                onCopyText(
+                                    "WhatsApp DriveOS",
+                                    PRO_PURCHASE_WHATSAPP_DISPLAY,
+                                    "WhatsApp copiado ✓"
+                                )
+                            }
                         )
 
                         SettingsTab.OBD -> if (licenseState.isPro) {
@@ -726,10 +782,12 @@ fun SettingsScreen(
 
                         SettingsTab.VEHICLE -> VehicleSection(
                             vehicleProfile = vehicleProfile,
+                            welcomeAnimationStyle = settings.welcomeAnimationStyle,
                             onImportVehicleClick = { vehicleImagePicker.launch(arrayOf("image/png", "image/*")) },
                             onRemoveVehicleImage = onRemoveVehicleImage,
                             onRestoreDefaultVehicleImage = onRestoreDefaultVehicleImage,
                             onWelcomeEnabledChange = onWelcomeEnabledChange,
+                            onWelcomeAnimationStyleChange = onWelcomeAnimationStyleChange,
                             onVehicleReturnDelayChange = onVehicleReturnDelayChange,
                             onVehicleNameChange = onVehicleNameChange,
                             onImportBrandLogoClick = { brandLogoPicker.launch(arrayOf("image/png", "image/*")) },
@@ -742,13 +800,17 @@ fun SettingsScreen(
                             settings = settings,
                             onSelectTheme = onThemeChange,
                             onOpenOemThemeConfig = { editingOemTheme = true },
+                            onOpenVwThemeConfig = { editingVwTheme = true },
                             onOpenBmwThemeConfig = { editingBmwTheme = true },
-                            onOpenLicense = { showLicenseSheet = true }
+                            onOpenLicense = { selectedTab = SettingsTab.GO_PRO }
                         )
 
                         SettingsTab.INFO -> InfoSection(
                             isPro = licenseState.isPro,
-                            onOpenLicense = { showLicenseSheet = true },
+                            telemetryConsentEnabled = settings.telemetryConsentEnabled,
+                            hardwareSpecsPreview = hardwareSpecsPreview,
+                            onTelemetryConsentChange = onTelemetryConsentChange,
+                            onOpenLicense = { selectedTab = SettingsTab.GO_PRO },
                             onOpenQuickGuide = { showQuickGuide = true },
                             onOpenUpdates = { showUpdatesSubScreen = true },
                             onOpenBackup = {
@@ -756,7 +818,7 @@ fun SettingsScreen(
                                     backupStatusMessage = null
                                     showBackupSheet = true
                                 } else {
-                                    showLicenseSheet = true
+                                    selectedTab = SettingsTab.GO_PRO
                                 }
                             },
                             onOpenPermissionsTab = { selectedTab = SettingsTab.PERMISSIONS },
@@ -773,6 +835,7 @@ fun SettingsScreen(
                             onRequestNotificationAccess = onRequestNotificationAccess,
                             onRequestLocationPermission = onRequestLocationPermission,
                             onRequestDefaultLauncher = onRequestDefaultLauncher,
+                            onOpenLauncherChooser = onOpenLauncherChooser,
                             onRequestAudioPermission = onRequestAudioPermission,
                             onRequestBluetoothPermission = onRequestBluetoothPermission,
                             onRequestNotificationPermission = onRequestNotificationPermission,
@@ -950,24 +1013,31 @@ private fun SidebarNavItem(
     selected: Boolean,
     showDot: Boolean,
     showProBadge: Boolean = false,
+    highlightAccent: Boolean = false,
     onClick: () -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
 
+    val rowBg = when {
+        selected -> palette.surfaceElevated.copy(alpha = 0.85f)
+        highlightAccent -> theme.accentSoft.copy(alpha = 0.55f)
+        else -> Color.Transparent
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (selected) palette.surfaceElevated.copy(alpha = 0.85f) else Color.Transparent)
+            .background(rowBg)
             .clickable(onClick = onClick)
     ) {
-        if (selected) {
+        if (selected || highlightAccent) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .width(3.5.dp)
                     .height(44.dp)
-                    .background(theme.accent)
+                    .background(if (selected) theme.accent else theme.accent.copy(alpha = 0.7f))
             )
         }
         Row(
@@ -979,15 +1049,23 @@ private fun SidebarNavItem(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) palette.textPrimary else palette.textTertiary,
+                tint = when {
+                    highlightAccent -> theme.accent
+                    selected -> palette.textPrimary
+                    else -> palette.textTertiary
+                },
                 modifier = Modifier.size(21.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = label,
-                color = if (selected) palette.textPrimary else palette.textSecondary,
+                color = when {
+                    highlightAccent -> theme.accent
+                    selected -> palette.textPrimary
+                    else -> palette.textSecondary
+                },
                 fontFamily = theme.uiFont,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (selected || highlightAccent) FontWeight.SemiBold else FontWeight.Normal,
                 fontSize = (15 * theme.scaleFactor).coerceAtMost(19f).sp,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
@@ -1380,8 +1458,8 @@ private fun MusicTabSection(
     settings: LauncherSettings,
     installedApps: List<AppInfo>,
     onOpenMusicPicker: () -> Unit,
-    onImportFallbackCoverClick: () -> Unit,
-    onRemoveFallbackCover: () -> Unit,
+    onDefaultMediaCoverStyleChange: (DefaultMediaCoverStyle) -> Unit,
+    onPlayerFontScaleChange: (FontScalePreset) -> Unit,
     onRequestAudioPermission: () -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
@@ -1440,45 +1518,70 @@ private fun MusicTabSection(
                 }
             }
 
-            OemSettingRow(title = "Capa padrão (sem foto)", showDivider = false) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    val file = settings.customFallbackCoverPath?.let { File(it) }
-                    Box(
+            OemSettingRow(
+                title = "Tamanho da fonte do Player",
+                subtitle = "Ajusta o tamanho dos textos dentro do player nativo de música."
+            ) {
+                OemSegmentedControl(
+                    options = FontScalePreset.entries,
+                    selected = settings.playerFontScale,
+                    labelProvider = { it.label },
+                    onSelect = onPlayerFontScaleChange
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Capa padrão (mídia sem foto e tela inicial)",
+                color = palette.textPrimary,
+                fontFamily = theme.uiFont,
+                fontWeight = FontWeight.Medium,
+                fontSize = (15 * theme.scaleFactor).coerceAtMost(18f).sp
+            )
+            Text(
+                text = "Escolha um dos 5 estilos embutidos exibidos no card da Home e em faixas sem capa.",
+                color = palette.textSecondary,
+                fontFamily = theme.uiFont,
+                fontSize = 12.5.sp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                DefaultMediaCoverStyle.entries.forEach { style ->
+                    val selected = settings.defaultMediaCoverStyle == style
+                    Column(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                    ) {
-                        if (file != null && file.exists()) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current)
-                                    .data(file)
-                                    .allowHardware(false)
-                                    .allowRgb565(false)
-                                    .build(),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) theme.accent else palette.border,
+                                shape = RoundedCornerShape(14.dp)
                             )
-                        } else {
-                            DefaultAlbumArt(accent = theme.accent, modifier = Modifier.fillMaxSize())
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = onImportFallbackCoverClick,
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, palette.border),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.height(36.dp)
+                            .background(if (selected) theme.accentSoft.copy(alpha = 0.45f) else palette.surfaceElevated)
+                            .clickable { onDefaultMediaCoverStyleChange(style) }
+                            .padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("Trocar", color = palette.textPrimary, fontFamily = theme.uiFont, fontSize = 13.sp)
-                    }
-                    if (settings.customFallbackCoverPath != null) {
-                        TextButton(onClick = onRemoveFallbackCover) {
-                            Text("Restaurar", color = palette.critical, fontFamily = theme.uiFont, fontSize = 13.sp)
-                        }
+                        DefaultMediaCoverArtwork(
+                            styleId = style.id,
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                        Text(
+                            text = style.label,
+                            color = if (selected) theme.accent else palette.textPrimary,
+                            fontFamily = theme.uiFont,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             }
@@ -1608,10 +1711,12 @@ private fun AppearanceSection(
 @Composable
 private fun VehicleSection(
     vehicleProfile: UnifiedVehicleProfile,
+    welcomeAnimationStyle: WelcomeAnimationStyle,
     onImportVehicleClick: () -> Unit,
     onRemoveVehicleImage: () -> Unit,
     onRestoreDefaultVehicleImage: () -> Unit,
     onWelcomeEnabledChange: (Boolean) -> Unit,
+    onWelcomeAnimationStyleChange: (WelcomeAnimationStyle) -> Unit,
     onVehicleReturnDelayChange: (Int) -> Unit,
     onVehicleNameChange: (String) -> Unit,
     onImportBrandLogoClick: () -> Unit,
@@ -1755,6 +1860,22 @@ private fun VehicleSection(
                         checked = vehicleProfile.welcomeEnabled,
                         onCheckedChange = onWelcomeEnabledChange,
                         colors = switchColors
+                    )
+                }
+            }
+
+            if (vehicleProfile.welcomeEnabled) {
+                HorizontalDivider(color = palette.border, thickness = 0.5.dp)
+                OemSettingRow(
+                    title = "Estilo da abertura",
+                    subtitle = "DriveOS com reflexo metálico (leve) ou tela clássica com foto do veículo.",
+                    showDivider = false
+                ) {
+                    OemSegmentedControl(
+                        options = WelcomeAnimationStyle.entries,
+                        selected = welcomeAnimationStyle,
+                        labelProvider = { it.label },
+                        onSelect = onWelcomeAnimationStyleChange
                     )
                 }
             }
@@ -2184,6 +2305,7 @@ private fun ThemesSection(
     settings: LauncherSettings,
     onSelectTheme: (String) -> Unit,
     onOpenOemThemeConfig: () -> Unit,
+    onOpenVwThemeConfig: () -> Unit,
     onOpenBmwThemeConfig: () -> Unit,
     onOpenLicense: () -> Unit
 ) {
@@ -2192,6 +2314,7 @@ private fun ThemesSection(
     val isOemSelected = selectedThemeId == "oem_clean" || (!isPro && selectedThemeId != "oem_clean")
     val isVwSelected = isPro && selectedThemeId == "vw_play"
     val isBmwSelected = isPro && selectedThemeId == "bmw_idrive"
+    val isPioneerOldSelected = isPro && selectedThemeId == "pioneer_old"
 
     Surface(
         onClick = { onSelectTheme("oem_clean") },
@@ -2327,27 +2450,41 @@ private fun ThemesSection(
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = when {
-                    isVwSelected -> Color(0xFF0284C7)
-                    isPro -> theme.accentSoft
-                    else -> palette.surfaceElevated
-                },
-                border = BorderStroke(1.dp, if (isPro) Color(0xFF38BDF8) else palette.border)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = when {
-                        isVwSelected -> "Ativo"
-                        isPro -> "Usar"
-                        else -> "Liberar PRO"
+                if (isPro) {
+                    IconButton(onClick = onOpenVwThemeConfig) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = "Configurar VW Play",
+                            tint = palette.textSecondary
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = when {
+                        isVwSelected -> Color(0xFF0284C7)
+                        isPro -> theme.accentSoft
+                        else -> palette.surfaceElevated
                     },
-                    color = if (isVwSelected) Color.White else palette.textPrimary,
-                    fontFamily = theme.uiFont,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
+                    border = BorderStroke(1.dp, if (isPro) Color(0xFF38BDF8) else palette.border)
+                ) {
+                    Text(
+                        text = when {
+                            isVwSelected -> "Ativo"
+                            isPro -> "Usar"
+                            else -> "Liberar PRO"
+                        },
+                        color = if (isVwSelected) Color.White else palette.textPrimary,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
             }
         }
     }
@@ -2452,6 +2589,87 @@ private fun ThemesSection(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+
+    // Tema Pioneer old — PRO
+    Surface(
+        onClick = {
+            if (isPro) onSelectTheme("pioneer_old") else onOpenLicense()
+        },
+        shape = RoundedCornerShape(20.dp),
+        color = palette.surface,
+        border = BorderStroke(
+            width = if (isPioneerOldSelected) 1.5.dp else 1.dp,
+            color = if (isPioneerOldSelected) Color(0xFF1D8BFF) else palette.border
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(22.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Pioneer old",
+                        color = palette.textPrimary,
+                        fontFamily = theme.displayFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = (18 * theme.scaleFactor).coerceAtMost(24f).sp
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFF1D8BFF).copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.6f))
+                    ) {
+                        Text(
+                            text = "PRO",
+                            color = Color(0xFF38BDF8),
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.5.sp,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Clássico Pioneer 2-DIN com fundo prismático azul, relógio digital, barra inferior retrô e menu USB personalizável.",
+                    color = palette.textSecondary,
+                    fontFamily = theme.uiFont,
+                    fontSize = (14 * theme.scaleFactor).coerceAtMost(18f).sp
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = when {
+                    isPioneerOldSelected -> Color(0xFF1D8BFF)
+                    isPro -> theme.accentSoft
+                    else -> palette.surfaceElevated
+                },
+                border = BorderStroke(1.dp, if (isPro) Color(0xFF1D8BFF) else palette.border)
+            ) {
+                Text(
+                    text = when {
+                        isPioneerOldSelected -> "Ativo"
+                        isPro -> "Usar"
+                        else -> "Liberar PRO"
+                    },
+                    color = if (isPioneerOldSelected) Color.White else palette.textPrimary,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
             }
         }
     }
@@ -2659,6 +2877,9 @@ private fun BmwThemeConfigSection(
 @Composable
 private fun InfoSection(
     isPro: Boolean,
+    telemetryConsentEnabled: Boolean,
+    hardwareSpecsPreview: DeviceHardwareSpecs,
+    onTelemetryConsentChange: (Boolean) -> Unit,
     onOpenLicense: () -> Unit,
     onOpenQuickGuide: () -> Unit,
     onOpenUpdates: () -> Unit,
@@ -2670,6 +2891,7 @@ private fun InfoSection(
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
+    val switchColors = driveOsSwitchColors()
 
     OemCard(
         onClick = onOpenLicense,
@@ -2727,6 +2949,34 @@ private fun InfoSection(
                 tint = palette.textTertiary
             )
         }
+    }
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    // Opt-in anonymous hardware telemetry card
+    OemCard(
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        val ramGb = String.format(Locale.US, "%.1f GB", hardwareSpecsPreview.totalRamMb / 1024.0).replace('.', ',')
+        OemSettingRow(
+            title = "Enviar dados técnicos anônimos",
+            subtitle = "Ajuda a otimizar o DriveOS para diferentes multimídias. Envia apenas modelo, RAM, processador, tela e versão do Android — zero dado pessoal ou localização.",
+            showDivider = false
+        ) {
+            Switch(
+                checked = telemetryConsentEnabled,
+                onCheckedChange = onTelemetryConsentChange,
+                colors = switchColors
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Este aparelho: ${hardwareSpecsPreview.manufacturer} ${hardwareSpecsPreview.model} • $ramGb RAM • ${hardwareSpecsPreview.cpuCores} núcleos (${hardwareSpecsPreview.cpuAbi}) • ${hardwareSpecsPreview.screenWidthPx}×${hardwareSpecsPreview.screenHeightPx} • Android ${hardwareSpecsPreview.androidVersion}",
+            color = palette.textTertiary,
+            fontFamily = theme.uiFont,
+            fontSize = 11.5.sp
+        )
     }
 
     Spacer(modifier = Modifier.height(16.dp))
@@ -3034,7 +3284,7 @@ private fun QuickGuideSubScreen() {
         listOf(
             "Player nativo Música e apps externos" to "Em Configurações → Música, escolha \"Música (nativo)\" para usar a biblioteca local integrada (memória interna ou pen drive) ou selecione outro player instalado. Mantenha o Acesso a Notificações ativado para captar Spotify, YouTube Music e Rádio FM.",
             "Controles de Volume e Mudo na Tela Inicial" to "Em Configurações → Painel, ative \"Controles\" para substituir os atalhos Casa / Trabalho / Abrir Mapa por botões grandes de Volume -, Mudo e Volume + diretamente no card principal.",
-            "Conectar adaptador OBD-II (ELM327)" to "Pareie seu adaptador Bluetooth ELM327 nas configurações do Android e abra Configurações → OBD-II (ou deslize para a esquerda na Home). A calibração do motor Flex fica agora dentro da aba OBD-II.",
+            "Conectar adaptador OBD-II (ELM327)" to "A central testada e recomendada é o adaptador Bluetooth ELM327. Plugue na porta OBD-II do carro, ligue a ignição, pareie no Bluetooth do Android (PIN 1234 ou 0000) e abra Configurações → Recursos PRO → OBD-II. Importante: alguns adaptadores OBD têm senha fixa e a multimídia também tem senha Bluetooth; se não conectar, altere a senha Bluetooth nas configurações da multimídia para a mesma senha do OBD.",
             "Como remover pop-ups do Google Maps" to "Em Configurações → Veículo, ative 'Modo Direção — bloquear pop-ups' (oculta banners sem cortar o som) ou toque em 'Notificações do Maps >' para desligar os pop-ups direto no app do Maps.",
             "Preparar foto PNG sem fundo do veículo" to "Use uma imagem PNG em ângulo 3/4 com fundo transparente ou sólido uniforme. O launcher remove automaticamente fundos sólidos chapados nas bordas ao importar.",
             "Definir como Launcher Padrão" to "Abra Configurações do sistema → Apps padrão → App de início e selecione 'DriveOS Launcher' para que ele abra automaticamente ao ligar a multimídia."
@@ -3572,12 +3822,54 @@ private fun PermissionsSection(
     onRequestNotificationAccess: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onRequestDefaultLauncher: () -> Unit,
+    onOpenLauncherChooser: () -> Unit,
     onRequestAudioPermission: () -> Unit,
     onRequestBluetoothPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onOpenOverlaySettings: () -> Unit
 ) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        OemCard(
+            borderColor = theme.accent.copy(alpha = 0.45f),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Trocar ou Escolher Launcher Padrão",
+                        color = palette.textPrimary,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "Você nunca fica preso ao DriveOS. Toque para alternar facilmente para o launcher original da multimídia ou outro app de início.",
+                        color = palette.textSecondary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 12.5.sp
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Button(
+                    onClick = onOpenLauncherChooser,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = theme.accent,
+                        contentColor = theme.onAccent
+                    )
+                ) {
+                    Text("Escolher", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                }
+            }
+        }
+
         OemCard(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
             OemSectionTitle(
                 title = "Launcher (Essenciais)",
@@ -4367,6 +4659,403 @@ private fun BackupRestoreSheet(
                     fontWeight = FontWeight.Medium,
                     fontSize = 12.sp
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProFeaturesHubSection(
+    isPro: Boolean,
+    onOpenObd: () -> Unit,
+    onOpenGps: () -> Unit,
+    onOpenGoPro: () -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (!isPro) {
+            OemCard(
+                onClick = onOpenGoPro,
+                borderColor = theme.accent.copy(alpha = 0.55f),
+                contentPadding = PaddingValues(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Recursos avançados da versão PRO",
+                            color = palette.textPrimary,
+                            fontFamily = theme.displayFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "Ative sua chave PRO (ou chave promocional de 30 dias) para liberar OBD-II completo e GPS Nativo com radares.",
+                            color = palette.textSecondary,
+                            fontFamily = theme.uiFont,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    ProPillBadge(label = "Vire Pro")
+                }
+            }
+        }
+
+        OemCard(
+            onClick = onOpenObd,
+            contentPadding = PaddingValues(20.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(theme.accentSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Speed,
+                            contentDescription = null,
+                            tint = theme.accent,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "OBD-II (ELM327)",
+                                color = palette.textPrimary,
+                                fontFamily = theme.displayFont,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 17.sp
+                            )
+                            if (!isPro) ProPillBadge(label = "PRO")
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Adaptador Bluetooth, tamanho da fonte dos clusters, alertas inteligentes, alcance estimado e motor Flex.",
+                            color = palette.textSecondary,
+                            fontFamily = theme.uiFont,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = palette.textTertiary
+                )
+            }
+        }
+
+        OemCard(
+            onClick = onOpenGps,
+            contentPadding = PaddingValues(20.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF2563EB).copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Navigation,
+                            contentDescription = null,
+                            tint = Color(0xFF3B82F6),
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "GPS Nativo & Radares",
+                                color = palette.textPrimary,
+                                fontFamily = theme.displayFont,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 17.sp
+                            )
+                            if (!isPro) ProPillBadge(label = "PRO")
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Mapa estilo Waze na Home, modo Clean, avisos de radar a 500m, cache offline por raio e atalhos Casa/Trabalho.",
+                            color = palette.textSecondary,
+                            fontFamily = theme.uiFont,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = palette.textTertiary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VwPlayThemeConfigSection(
+    settings: LauncherSettings,
+    onVwPlayFontScaleChange: (FontScalePreset) -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+
+    OemCard(
+        contentPadding = PaddingValues(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        OemSectionTitle(
+            title = "Tamanho da fonte — Volkswagen (VW Play)",
+            subtitle = "Ajusta independentemente as fontes do velocímetro, autonomia e barra inferior do tema VW Play sem cortar ou sobrepor."
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        OemSegmentedControl(
+            options = FontScalePreset.entries,
+            selected = settings.vwPlayFontScale,
+            labelProvider = { it.label },
+            onSelect = onVwPlayFontScaleChange,
+            fillWidth = true
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "Escala atual: ${(settings.vwPlayFontScale.factor * 100).roundToInt()}% (${settings.vwPlayFontScale.label})",
+            color = palette.textSecondary,
+            fontFamily = theme.uiFont,
+            fontSize = 12.5.sp
+        )
+    }
+}
+
+@Composable
+private fun VireProLandingSection(
+    licenseState: LicenseState,
+    onOpenLicenseSheet: () -> Unit,
+    onCopyWhatsApp: () -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+    val qrBitmap = remember {
+        runCatching { QrCodeBitmapGenerator.generateQrBitmap(PRO_PURCHASE_WHATSAPP_URL, sizePx = 360) }.getOrNull()
+    }
+    val expiresFormatted = remember(licenseState.expiresAtEpochMs) {
+        licenseState.expiresAtEpochMs?.let { ms ->
+            java.text.SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(java.util.Date(ms))
+        }
+    }
+
+    val benefits = remember {
+        listOf(
+            "Temas de Montadoras" to "Volkswagen (VW Play), BMW iDrive e Pioneer retrô, leves e personalizáveis.",
+            "OBD-II ELM327 Completo" to "Painel de clusters, computador de bordo, autonomia estimada, mapa de velocidade, DTCs em português e alertas sobre Waze/Maps.",
+            "GPS Nativo + Radares" to "Mapa na tela inicial, modo Clean minimalista, cache offline por raio (10 a 50 km) e alertas de radar configuráveis.",
+            "Backup Completo (.driveos)" to "Salve e restaure todas as suas configurações, temas, favoritos e calibração em 1 toque."
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Hero Banner Card
+        OemCard(
+            borderColor = if (licenseState.isPro) palette.ok.copy(alpha = 0.65f) else theme.accent.copy(alpha = 0.7f),
+            contentPadding = PaddingValues(22.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (licenseState.isPro) palette.ok.copy(alpha = 0.16f) else theme.accentSoft)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (licenseState.isPro) "LICENÇA ${licenseState.badgeLabel} ATIVA ✓" else "DRIVEOS PRO",
+                            color = if (licenseState.isPro) palette.ok else theme.accent,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.5.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (licenseState.isPro) {
+                            "Sua multimídia está no nível máximo!"
+                        } else {
+                            "Transforme sua multimídia em um cockpit de montadora"
+                        },
+                        color = palette.textPrimary,
+                        fontFamily = theme.displayFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 21.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = when {
+                            licenseState.isPro && expiresFormatted != null ->
+                                "Licença promocional ativa até $expiresFormatted. Ao expirar, o app volta ao modo Grátis sem apagar nenhuma configuração."
+                            licenseState.isPro ->
+                                "Todos os temas, OBD-II, GPS Nativo com radares e Backup estão liberados neste aparelho."
+                            else ->
+                                "Sem anúncios, sem mensalidade abusiva e feito sob medida para rodar liso até em multimídias de 2 GB de RAM."
+                        },
+                        color = palette.textSecondary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 13.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = onOpenLicenseSheet,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = theme.accent,
+                                contentColor = theme.onAccent
+                            )
+                        ) {
+                            Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (licenseState.isPro) "Gerenciar Chave" else "Ativar Chave PRO",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.5.sp
+                            )
+                        }
+                        if (!licenseState.isPro) {
+                            OutlinedButton(
+                                onClick = onCopyWhatsApp,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, palette.border)
+                            ) {
+                                Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = palette.textPrimary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("WhatsApp", color = palette.textPrimary, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
+
+                if (!licenseState.isPro && qrBitmap != null) {
+                    Spacer(modifier = Modifier.width(18.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier
+                                .size(126.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White)
+                                .padding(6.dp)
+                        ) {
+                            Image(
+                                bitmap = qrBitmap.asImageBitmap(),
+                                contentDescription = "QR Code WhatsApp DriveOS PRO",
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Comprar via WhatsApp",
+                            color = palette.textSecondary,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        // Benefits Grid
+        OemCard(
+            contentPadding = PaddingValues(20.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            OemSectionTitle(
+                title = "Tudo o que você desbloqueia no PRO",
+                subtitle = "A versão Grátis continua completa para o dia a dia — o PRO libera os recursos avançados."
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            benefits.forEachIndexed { idx, (title, desc) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(theme.accentSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Check,
+                            contentDescription = null,
+                            tint = theme.accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            color = palette.textPrimary,
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.5.sp
+                        )
+                        Text(
+                            text = desc,
+                            color = palette.textSecondary,
+                            fontFamily = theme.uiFont,
+                            fontSize = 12.5.sp
+                        )
+                    }
+                }
+                if (idx < benefits.lastIndex) {
+                    HorizontalDivider(color = palette.border.copy(alpha = 0.6f), thickness = 0.5.dp)
+                }
             }
         }
     }

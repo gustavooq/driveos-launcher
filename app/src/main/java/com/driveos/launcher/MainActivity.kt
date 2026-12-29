@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.driveos.core.telemetry.DriveOsDeepLink
 import com.driveos.core.ui.components.GlobalAlertBannerStrip
+import com.driveos.core.ui.components.LocalDefaultMediaCoverStyle
 import com.driveos.core.ui.components.OemToastBanner
 import com.driveos.core.ui.theme.DriveOsTheme
 import com.driveos.core.ui.theme.LocalDriveOsTheme
@@ -71,7 +73,7 @@ private sealed interface ScreenRoute {
     data object Gps : ScreenRoute
     data class Music(val entryScreen: MusicEntryScreen = MusicEntryScreen.AUTO) : ScreenRoute
     data class Drawer(val selectingSlot: Int? = null) : ScreenRoute
-    data class Settings(val initialTab: SettingsTab = SettingsTab.PANEL) : ScreenRoute
+    data class Settings(val initialTab: SettingsTab = SettingsTab.APPEARANCE) : ScreenRoute
 }
 
 class MainActivity : ComponentActivity() {
@@ -315,6 +317,9 @@ class MainActivity : ComponentActivity() {
                 customFontPath = settings.customFontPath,
                 readingScale = settings.readingScale
             ) {
+                CompositionLocalProvider(
+                    LocalDefaultMediaCoverStyle provides settings.defaultMediaCoverStyle.id
+                ) {
                 val palette = LocalDriveOsTheme.current.palette
                 val obdAlert = if (licenseState.isPro) obdHomeTelemetry.activeAlerts.firstOrNull() else null
                 val radarAlert = if (licenseState.isPro) gpsHomeTelemetry.activeRadar else null
@@ -472,7 +477,7 @@ class MainActivity : ComponentActivity() {
                                             currentRoute = ScreenRoute.Drawer(selectingSlot = null)
                                         },
                                         onOpenSettings = {
-                                            openSettings(SettingsTab.PANEL, ScreenRoute.Home)
+                                            openSettings(SettingsTab.APPEARANCE, ScreenRoute.Home)
                                         },
                                         isMediaMuted = isMediaMuted,
                                         onVolumeDown = {
@@ -501,7 +506,8 @@ class MainActivity : ComponentActivity() {
                                         },
                                         showObdPage = showObdOnHome,
                                         isPro = licenseState.isPro,
-                                        latestLocation = latestGpsLocation
+                                        latestLocation = latestGpsLocation,
+                                        onUpdatePioneerMenuSlots = viewModel::setPioneerMenuSlots
                                     )
 
                                     ScreenRoute.Gps -> {
@@ -540,6 +546,7 @@ class MainActivity : ComponentActivity() {
 
                                     is ScreenRoute.Music -> MusicFeatureScreen(
                                         entryScreen = route.entryScreen,
+                                        playerFontScale = settings.playerFontScale.factor,
                                         onBackToLauncher = {
                                             currentRoute = ScreenRoute.Home
                                         },
@@ -600,6 +607,7 @@ class MainActivity : ComponentActivity() {
                                         onClockAlignmentChange = viewModel::setClockAlignment,
                                         onClockSizeChange = viewModel::setClockSize,
                                         onThemeChange = viewModel::setThemeId,
+                                        onVwPlayFontScaleChange = viewModel::setVwPlayFontScale,
                                         onBmwAccentPresetChange = viewModel::setBmwAccentPreset,
                                         onBmwClockCardModeChange = viewModel::setBmwClockCardMode,
                                         onBmwVehicleSlotChange = viewModel::setBmwVehicleSlot,
@@ -615,6 +623,7 @@ class MainActivity : ComponentActivity() {
                                         onRemoveVehicleImage = viewModel::removeVehicleImage,
                                         onRestoreDefaultVehicleImage = viewModel::restoreDefaultVehicleImage,
                                         onWelcomeEnabledChange = viewModel::setWelcomeEnabled,
+                                        onWelcomeAnimationStyleChange = viewModel::setWelcomeAnimationStyle,
                                         onVehicleReturnDelayChange = viewModel::setVehicleReturnDelaySeconds,
                                         onVehicleNameChange = viewModel::setVehicleName,
                                         onImportBrandLogo = viewModel::importBrandLogo,
@@ -623,11 +632,12 @@ class MainActivity : ComponentActivity() {
                                         onDrivingModeBlockPopupsChange = viewModel::setDrivingModeBlockPopups,
                                         onOpenMapsNotificationSettings = viewModel::openMapsNotificationSettings,
                                         onDefaultMusicSourceChange = viewModel::setDefaultMusicSource,
-                                        onImportFallbackCover = viewModel::importFallbackCover,
-                                        onRemoveFallbackCover = viewModel::removeFallbackCover,
+                                        onDefaultMediaCoverStyleChange = viewModel::setDefaultMediaCoverStyle,
+                                        onPlayerFontScaleChange = viewModel::setPlayerFontScale,
                                         onRequestNotificationAccess = viewModel::openNotificationListenerSettings,
                                         onRequestLocationPermission = requestLocation,
                                         onRequestDefaultLauncher = viewModel::openHomeSettings,
+                                        onOpenLauncherChooser = viewModel::openLauncherChooser,
                                         onRequestAudioPermission = requestAudio,
                                         onRequestBluetoothPermission = requestBluetooth,
                                         onRequestNotificationPermission = requestNotificationPermission,
@@ -643,7 +653,9 @@ class MainActivity : ComponentActivity() {
                                         onExportBackupToUri = viewModel::exportBackupToUri,
                                         onImportBackupFromUri = viewModel::importBackupFromUri,
                                         onExportBackupToDefault = viewModel::exportBackupToDefaultFolder,
-                                        onImportBackupFromDefault = viewModel::importBackupFromDefaultFolder
+                                        onImportBackupFromDefault = viewModel::importBackupFromDefaultFolder,
+                                        hardwareSpecsPreview = viewModel.hardwareSpecsPreview,
+                                        onTelemetryConsentChange = viewModel::setTelemetryConsentEnabled
                                     )
                                 }
                             }
@@ -700,11 +712,13 @@ class MainActivity : ComponentActivity() {
                         ) {
                             WelcomeSplashOverlay(
                                 vehicleProfile = vehicleProfile,
+                                animationStyle = settings.welcomeAnimationStyle,
                                 onFinished = { splashDismissed = true }
                             )
                         }
 
                     OemToastBanner(message = toastMessage)
+                }
                 }
             }
         }
@@ -794,6 +808,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applySystemBars(fullscreen: Boolean, isDark: Boolean) {
+        WindowCompat.setDecorFitsSystemWindows(window, !fullscreen)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = if (fullscreen) {
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                } else {
+                    android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                }
+            }
+        }
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

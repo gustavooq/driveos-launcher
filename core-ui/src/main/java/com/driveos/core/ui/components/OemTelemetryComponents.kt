@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -90,6 +91,7 @@ fun OemArcGauge(
     warningFraction: Float? = null,
     subtitle: String? = null,
     strokeWidth: Dp = 11.dp,
+    fontScale: Float = 1.0f,
     animate: Boolean = true
 ) {
     val theme = LocalDriveOsTheme.current
@@ -110,10 +112,15 @@ fun OemArcGauge(
     val trackColor = theme.palette.border
     val warnColor = theme.palette.critical.copy(alpha = 0.55f)
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
+        val minDim = minOf(maxWidth.value, maxHeight.value)
+        val valueSp = (minDim * 0.21f * fontScale).coerceIn(22f, 50f)
+        val labelSp = (11f * fontScale).coerceIn(9.5f, 14f)
+        val unitSp = (13f * fontScale).coerceIn(10.5f, 16f)
+
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokePx = strokeWidth.toPx()
             val diameter = minOf(size.width, size.height) - strokePx * 1.4f
@@ -167,15 +174,15 @@ fun OemArcGauge(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(top = 12.dp)
+            modifier = Modifier.padding(top = 10.dp, start = 14.dp, end = 14.dp)
         ) {
             Text(
                 text = label.uppercase(),
                 color = theme.palette.textSecondary,
                 fontFamily = theme.uiFont,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 11.sp,
-                letterSpacing = 1.sp,
+                fontSize = labelSp.sp,
+                letterSpacing = 0.8.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -185,12 +192,13 @@ fun OemArcGauge(
                 style = TextStyle(
                     fontFamily = theme.numericFont,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 44.sp,
+                    fontSize = valueSp.sp,
                     fontFeatureSettings = "tnum",
                     color = theme.palette.textPrimary,
-                    lineHeight = 46.sp
+                    lineHeight = (valueSp * 1.05f).sp
                 ),
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
             if (unit.isNotBlank()) {
                 Text(
@@ -198,7 +206,7 @@ fun OemArcGauge(
                     color = theme.palette.textSecondary,
                     fontFamily = theme.uiFont,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 13.sp,
+                    fontSize = unitSp.sp,
                     maxLines = 1
                 )
             }
@@ -208,7 +216,7 @@ fun OemArcGauge(
                     text = subtitle,
                     color = theme.palette.textTertiary,
                     fontFamily = theme.uiFont,
-                    fontSize = 11.sp,
+                    fontSize = (11f * fontScale).coerceIn(9.5f, 13f).sp,
                     maxLines = 1
                 )
             }

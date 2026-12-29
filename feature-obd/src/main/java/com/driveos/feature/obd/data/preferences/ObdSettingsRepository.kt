@@ -44,6 +44,8 @@ class ObdSettingsRepository(private val context: Context) {
         val SIMULATOR_ENABLED = booleanPreferencesKey("simulator_enabled")
         val SIMULATOR_SCENARIO = stringPreferencesKey("simulator_scenario")
         val SPEED_SOURCE_PREFERENCE = stringPreferencesKey("speed_source_preference")
+        val RANGE_CALCULATION_MODE = stringPreferencesKey("range_calculation_mode")
+        val CLUSTER_FONT_SCALE = stringPreferencesKey("cluster_font_scale")
 
         val TRIP_DISTANCE = doublePreferencesKey("trip_distance_km")
         val TRIP_ELAPSED = doublePreferencesKey("trip_elapsed_s")
@@ -93,6 +95,8 @@ class ObdSettingsRepository(private val context: Context) {
             simulatorEnabled = prefs[Keys.SIMULATOR_ENABLED] ?: false,
             simulatorScenario = scenario,
             speedSourcePreference = speedSourcePreference,
+            rangeCalculationMode = RangeCalculationMode.fromId(prefs[Keys.RANGE_CALCULATION_MODE]),
+            clusterFontScale = ClusterFontScale.fromId(prefs[Keys.CLUSTER_FONT_SCALE]),
             savedTripSnapshot = tripSnapshot,
             tripHistory = decodeTripHistory(prefs[Keys.TRIP_HISTORY_JSON])
         )
@@ -130,7 +134,17 @@ class ObdSettingsRepository(private val context: Context) {
             prefs[Keys.SIMULATOR_ENABLED] = restored.simulatorEnabled
             prefs[Keys.SIMULATOR_SCENARIO] = restored.simulatorScenario.name
             prefs[Keys.SPEED_SOURCE_PREFERENCE] = restored.speedSourcePreference.id
+            prefs[Keys.RANGE_CALCULATION_MODE] = restored.rangeCalculationMode.id
+            prefs[Keys.CLUSTER_FONT_SCALE] = restored.clusterFontScale.id
         }
+    }
+
+    suspend fun setRangeCalculationMode(mode: RangeCalculationMode) {
+        context.obdDataStore.edit { it[Keys.RANGE_CALCULATION_MODE] = mode.id }
+    }
+
+    suspend fun setClusterFontScale(scale: ClusterFontScale) {
+        context.obdDataStore.edit { it[Keys.CLUSTER_FONT_SCALE] = scale.id }
     }
 
     suspend fun setShowObdOnHome(enabled: Boolean) {

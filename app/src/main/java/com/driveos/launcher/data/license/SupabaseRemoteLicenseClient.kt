@@ -1,5 +1,6 @@
 package com.driveos.launcher.data.license
 
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -39,6 +40,8 @@ class SupabaseRemoteLicenseClient(
                 val payload = JSONObject().apply {
                     put("key", rawKey.trim())
                     put("deviceId", deviceId)
+                    put("device_id", deviceId)
+                    put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
                 }.toString()
 
                 connection.outputStream.use { out ->
@@ -72,16 +75,26 @@ class SupabaseRemoteLicenseClient(
             deviceId: String
         ): LicenseActivationResult {
             val json = runCatching { JSONObject(body) }.getOrNull()
-            if (httpCode in 200..299 && json?.optBoolean("ok", false) == true) {
-                val tier = LicenseTier.fromName(json.optString("tier", LicenseTier.PRO.name))
+            if (json != null && httpCode in 200..299 &&
+                (json.optBoolean("ok", false) || json.optBoolean("valid", false))
+            ) {
+                val rawTier = json.optString("tier", json.optString("plan", LicenseTier.PRO.name))
+                val tier = LicenseTier.fromName(rawTier)
                 val resolvedTier = if (tier == LicenseTier.FREE) LicenseTier.PRO else tier
                 val activatedAt = json.optLong("activatedAtEpochMs", System.currentTimeMillis())
                     .takeIf { it > 0L } ?: System.currentTimeMillis()
+                val rawExp = when {
+                    json.has("expires_at_ms") && !json.isNull("expires_at_ms") -> json.optLong("expires_at_ms", 0L)
+                    json.has("expiresAtEpochMs") && !json.isNull("expiresAtEpochMs") -> json.optLong("expiresAtEpochMs", 0L)
+                    else -> 0L
+                }
+                val expiresAt = rawExp.takeIf { it > 0L }
                 return LicenseActivationResult.Activated(
                     LicenseState(
                         tier = resolvedTier,
                         maskedKey = null,
                         activatedAtEpochMs = activatedAt,
+                        expiresAtEpochMs = expiresAt,
                         source = LicenseSource.REMOTE_CACHE,
                         deviceId = deviceId
                     )
@@ -89,6 +102,10 @@ class SupabaseRemoteLicenseClient(
             }
 
             val serverError = json?.optString("error")?.takeIf { it.isNotBlank() }
+                ?: json?.optString("message")?.takeIf { it.isNotBlank() }
+            if (httpCode in 200..499 && !serverError.isNullOrBlank()) {
+                return LicenseActivationResult.Invalid(serverError)
+            }
             if (httpCode in 400..499) {
                 return LicenseActivationResult.Invalid(
                     serverError ?: "Chave inválida ou limite de aparelhos atingido."

@@ -20,12 +20,15 @@ import com.driveos.launcher.data.model.BmwVehicleMetric
 import com.driveos.launcher.data.model.ClockAlignment
 import com.driveos.launcher.data.model.ClockFormat
 import com.driveos.launcher.data.model.ClockSize
+import com.driveos.launcher.data.model.DefaultMediaCoverStyle
 import com.driveos.launcher.data.model.DrawerIconSize
+import com.driveos.launcher.data.model.FontScalePreset
 import com.driveos.launcher.data.model.HomeDisplayMode
 import com.driveos.launcher.data.model.LauncherSettings
 import com.driveos.launcher.data.model.PrimaryCardSlot
 import com.driveos.launcher.data.model.SecondaryBottomSlot
 import com.driveos.launcher.data.model.SecondaryTopSlot
+import com.driveos.launcher.data.model.WelcomeAnimationStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -73,6 +76,12 @@ class SettingsRepository(private val context: Context) {
         val BMW_VEHICLE_SLOT_1 = stringPreferencesKey("bmw_vehicle_slot_1")
         val BMW_VEHICLE_SLOT_2 = stringPreferencesKey("bmw_vehicle_slot_2")
         val BMW_VEHICLE_SLOT_3 = stringPreferencesKey("bmw_vehicle_slot_3")
+        val PIONEER_MENU_SLOTS = stringPreferencesKey("pioneer_menu_slots")
+        val WELCOME_ANIMATION_STYLE = stringPreferencesKey("welcome_animation_style")
+        val DEFAULT_MEDIA_COVER_STYLE = stringPreferencesKey("default_media_cover_style")
+        val VW_PLAY_FONT_SCALE = stringPreferencesKey("vw_play_font_scale")
+        val PLAYER_FONT_SCALE = stringPreferencesKey("player_font_scale")
+        val TELEMETRY_CONSENT_ENABLED = booleanPreferencesKey("telemetry_consent_enabled")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
@@ -123,6 +132,14 @@ class SettingsRepository(private val context: Context) {
             bmwVehicleSlot1 = BmwVehicleMetric.fromId(prefs[Keys.BMW_VEHICLE_SLOT_1] ?: BmwVehicleMetric.RANGE.id),
             bmwVehicleSlot2 = BmwVehicleMetric.fromId(prefs[Keys.BMW_VEHICLE_SLOT_2] ?: BmwVehicleMetric.COOLANT.id),
             bmwVehicleSlot3 = BmwVehicleMetric.fromId(prefs[Keys.BMW_VEHICLE_SLOT_3] ?: BmwVehicleMetric.STATUS.id),
+            pioneerMenuSlots = decodeList(prefs[Keys.PIONEER_MENU_SLOTS])
+                .take(LauncherSettings.MAX_PIONEER_MENU_SLOTS)
+                .ifEmpty { LauncherSettings.DEFAULT_PIONEER_MENU_SLOTS },
+            welcomeAnimationStyle = WelcomeAnimationStyle.fromId(prefs[Keys.WELCOME_ANIMATION_STYLE]),
+            defaultMediaCoverStyle = DefaultMediaCoverStyle.fromId(prefs[Keys.DEFAULT_MEDIA_COVER_STYLE]),
+            vwPlayFontScale = FontScalePreset.fromId(prefs[Keys.VW_PLAY_FONT_SCALE]),
+            playerFontScale = FontScalePreset.fromId(prefs[Keys.PLAYER_FONT_SCALE]),
+            telemetryConsentEnabled = prefs[Keys.TELEMETRY_CONSENT_ENABLED] ?: false,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: true
         )
     }
@@ -172,6 +189,20 @@ class SettingsRepository(private val context: Context) {
                 0 -> prefs[Keys.BMW_VEHICLE_SLOT_1] = metric.id
                 1 -> prefs[Keys.BMW_VEHICLE_SLOT_2] = metric.id
                 2 -> prefs[Keys.BMW_VEHICLE_SLOT_3] = metric.id
+            }
+        }
+    }
+
+    suspend fun setPioneerMenuSlots(slots: List<String>) {
+        val cleaned = slots
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .take(LauncherSettings.MAX_PIONEER_MENU_SLOTS)
+        context.dataStore.edit { prefs ->
+            if (cleaned.isEmpty()) {
+                prefs.remove(Keys.PIONEER_MENU_SLOTS)
+            } else {
+                prefs[Keys.PIONEER_MENU_SLOTS] = cleaned.joinToString("|")
             }
         }
     }
@@ -405,8 +436,42 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.BMW_VEHICLE_SLOT_1] = restored.bmwVehicleSlot1.id
             prefs[Keys.BMW_VEHICLE_SLOT_2] = restored.bmwVehicleSlot2.id
             prefs[Keys.BMW_VEHICLE_SLOT_3] = restored.bmwVehicleSlot3.id
+            val safePioneerSlots = restored.pioneerMenuSlots
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .take(LauncherSettings.MAX_PIONEER_MENU_SLOTS)
+            if (safePioneerSlots.isEmpty()) {
+                prefs.remove(Keys.PIONEER_MENU_SLOTS)
+            } else {
+                prefs[Keys.PIONEER_MENU_SLOTS] = safePioneerSlots.joinToString("|")
+            }
+            prefs[Keys.WELCOME_ANIMATION_STYLE] = restored.welcomeAnimationStyle.id
+            prefs[Keys.DEFAULT_MEDIA_COVER_STYLE] = restored.defaultMediaCoverStyle.id
+            prefs[Keys.VW_PLAY_FONT_SCALE] = restored.vwPlayFontScale.id
+            prefs[Keys.PLAYER_FONT_SCALE] = restored.playerFontScale.id
+            prefs[Keys.TELEMETRY_CONSENT_ENABLED] = restored.telemetryConsentEnabled
             prefs[Keys.ONBOARDING_COMPLETED] = true
         }
+    }
+
+    suspend fun setWelcomeAnimationStyle(style: WelcomeAnimationStyle) {
+        context.dataStore.edit { it[Keys.WELCOME_ANIMATION_STYLE] = style.id }
+    }
+
+    suspend fun setDefaultMediaCoverStyle(style: DefaultMediaCoverStyle) {
+        context.dataStore.edit { it[Keys.DEFAULT_MEDIA_COVER_STYLE] = style.id }
+    }
+
+    suspend fun setVwPlayFontScale(scale: FontScalePreset) {
+        context.dataStore.edit { it[Keys.VW_PLAY_FONT_SCALE] = scale.id }
+    }
+
+    suspend fun setPlayerFontScale(scale: FontScalePreset) {
+        context.dataStore.edit { it[Keys.PLAYER_FONT_SCALE] = scale.id }
+    }
+
+    suspend fun setTelemetryConsentEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.TELEMETRY_CONSENT_ENABLED] = enabled }
     }
 
     suspend fun setOnboardingCompleted(completed: Boolean) {

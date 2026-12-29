@@ -8,6 +8,27 @@ import com.driveos.feature.obd.domain.model.TripSummaryRecord
 import com.driveos.feature.obd.obd.model.ObdPidId
 import com.driveos.feature.obd.obd.model.SimulatorScenario
 
+enum class RangeCalculationMode(val id: String, val label: String) {
+    AVERAGE_CONSUMPTION("average", "Consumo médio"),
+    INSTANT_CONSUMPTION("instant", "Consumo instantâneo");
+
+    companion object {
+        fun fromId(id: String?): RangeCalculationMode =
+            entries.firstOrNull { it.id == id } ?: AVERAGE_CONSUMPTION
+    }
+}
+
+enum class ClusterFontScale(val id: String, val label: String, val factor: Float) {
+    COMPACT("compact", "Compacto", 0.86f),
+    NORMAL("normal", "Normal", 1.0f),
+    LARGE("large", "Grande", 1.14f);
+
+    companion object {
+        fun fromId(id: String?): ClusterFontScale =
+            entries.firstOrNull { it.id == id } ?: NORMAL
+    }
+}
+
 data class ObdSettings(
     val showObdOnHome: Boolean = true,
     val layoutPreset: DashboardLayoutPreset = DashboardLayoutPreset.CLUSTER,
@@ -24,6 +45,8 @@ data class ObdSettings(
     val simulatorEnabled: Boolean = false,
     val simulatorScenario: SimulatorScenario = SimulatorScenario.NORMAL_DRIVE,
     val speedSourcePreference: SpeedSourcePreference = SpeedSourcePreference.AUTO_OBD_FIRST,
+    val rangeCalculationMode: RangeCalculationMode = RangeCalculationMode.AVERAGE_CONSUMPTION,
+    val clusterFontScale: ClusterFontScale = ClusterFontScale.NORMAL,
     val savedTripSnapshot: TripSnapshot = TripSnapshot(),
     val tripHistory: List<TripSummaryRecord> = emptyList()
 ) {
