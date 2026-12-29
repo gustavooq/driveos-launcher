@@ -720,9 +720,11 @@ fun SettingsScreen(
 
                         SettingsTab.THEMES -> ThemesSection(
                             selectedThemeId = settings.themeId,
+                            isPro = licenseState.isPro,
                             settings = settings,
                             onSelectTheme = onThemeChange,
-                            onOpenOemThemeConfig = { editingOemTheme = true }
+                            onOpenOemThemeConfig = { editingOemTheme = true },
+                            onOpenLicense = { showLicenseSheet = true }
                         )
 
                         SettingsTab.INFO -> InfoSection(
@@ -2159,21 +2161,24 @@ private fun CompactAddressRow(
 @Composable
 private fun ThemesSection(
     selectedThemeId: String,
+    isPro: Boolean,
     settings: LauncherSettings,
     onSelectTheme: (String) -> Unit,
-    onOpenOemThemeConfig: () -> Unit
+    onOpenOemThemeConfig: () -> Unit,
+    onOpenLicense: () -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
-    val isSelected = selectedThemeId == "oem_clean"
+    val isOemSelected = selectedThemeId == "oem_clean" || (!isPro && selectedThemeId == "vw_play")
+    val isVwSelected = isPro && selectedThemeId == "vw_play"
 
     Surface(
         onClick = { onSelectTheme("oem_clean") },
         shape = RoundedCornerShape(20.dp),
         color = palette.surface,
         border = BorderStroke(
-            width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) theme.accent else palette.border
+            width = if (isOemSelected) 1.5.dp else 1.dp,
+            color = if (isOemSelected) theme.accent else palette.border
         ),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -2213,12 +2218,12 @@ private fun ThemesSection(
             ) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = if (isSelected) theme.accent else theme.accentSoft,
+                    color = if (isOemSelected) theme.accent else theme.accentSoft,
                     border = BorderStroke(1.dp, theme.accent)
                 ) {
                     Text(
-                        text = if (isSelected) "Ativo" else "Usar",
-                        color = if (isSelected) theme.onAccent else palette.textPrimary,
+                        text = if (isOemSelected) "Ativo" else "Usar",
+                        color = if (isOemSelected) theme.onAccent else palette.textPrimary,
                         fontFamily = theme.uiFont,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp,
@@ -2241,6 +2246,87 @@ private fun ThemesSection(
                         )
                     }
                 }
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+
+    // Tema Volkswagen (VW Play) — PRO
+    Surface(
+        onClick = {
+            if (isPro) onSelectTheme("vw_play") else onOpenLicense()
+        },
+        shape = RoundedCornerShape(20.dp),
+        color = palette.surface,
+        border = BorderStroke(
+            width = if (isVwSelected) 1.5.dp else 1.dp,
+            color = if (isVwSelected) Color(0xFF38BDF8) else palette.border
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(22.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Volkswagen (VW Play)",
+                        color = palette.textPrimary,
+                        fontFamily = theme.displayFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = (18 * theme.scaleFactor).coerceAtMost(24f).sp
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFF0284C7).copy(alpha = 0.2f),
+                        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.6f))
+                    ) {
+                        Text(
+                            text = "PRO",
+                            color = Color(0xFF38BDF8),
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.5.sp,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Visual azul VW com barra lateral fixa, autonomia ao lado do carro, Desde ligado / Longo prazo e player integrado.",
+                    color = palette.textSecondary,
+                    fontFamily = theme.uiFont,
+                    fontSize = (14 * theme.scaleFactor).coerceAtMost(18f).sp
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = when {
+                    isVwSelected -> Color(0xFF0284C7)
+                    isPro -> theme.accentSoft
+                    else -> palette.surfaceElevated
+                },
+                border = BorderStroke(1.dp, if (isPro) Color(0xFF38BDF8) else palette.border)
+            ) {
+                Text(
+                    text = when {
+                        isVwSelected -> "Ativo"
+                        isPro -> "Usar"
+                        else -> "Liberar PRO"
+                    },
+                    color = if (isVwSelected) Color.White else palette.textPrimary,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
             }
         }
     }

@@ -129,8 +129,9 @@ class ObdRuntimeCoordinator(
         _connectionState,
         _snapshot,
         _tripState,
-        _activeAlerts
-    ) { conn, snap, trip, alerts ->
+        _activeAlerts,
+        settingsRepository.settingsFlow
+    ) { conn, snap, trip, alerts, obdSettings ->
         val isStreaming = conn is ConnectionState.Streaming
         val isConnected = isStreaming || conn is ConnectionState.WaitingIgnition
         val isSimulator = (conn as? ConnectionState.Streaming)?.isSimulator == true
@@ -144,6 +145,16 @@ class ObdRuntimeCoordinator(
                 opensDiagnostics = alert.type == AlertType.MIL_ACTIVE
             )
         }
+        val history = obdSettings.tripHistory
+        val longDist = trip.distanceKm + history.sumOf { it.distanceKm }
+        val longElapsed = trip.elapsedSeconds + history.sumOf { it.elapsedSeconds }
+        val longAvgSpeed = if (longElapsed > 1.0) longDist / (longElapsed / 3600.0) else 0.0
+        val fuelSamples = buildList {
+            trip.averageKmPerL?.let { add(it) }
+            history.mapNotNull { it.averageKmPerL }.forEach { add(it) }
+        }
+        val longAvgFuel = if (fuelSamples.isNotEmpty()) fuelSamples.average() else null
+
         ObdHomeTelemetry(
             isConnected = isConnected,
             isStreaming = isStreaming,
@@ -154,6 +165,16 @@ class ObdRuntimeCoordinator(
             batteryVoltage = if (isConnected) snap.batteryVoltage else null,
             instantFuelKmL = if (isStreaming) trip.instantKmPerL else null,
             averageFuelKmL = trip.averageKmPerL,
+            fuelLiters = snap.values[ObdPidId.FUEL_LEVEL_LITERS],
+            fuelLevelPct = snap.values[ObdPidId.FUEL_LEVEL]?.roundToInt(),
+            estimatedRangeKm = snap.values[ObdPidId.ESTIMATED_RANGE]?.roundToInt(),
+            tripDistanceKm = trip.distanceKm,
+            tripElapsedSeconds = trip.elapsedSeconds,
+            tripAverageSpeedKmh = trip.averageSpeedKmh,
+            longTermDistanceKm = longDist,
+            longTermElapsedSeconds = longElapsed,
+            longTermAverageSpeedKmh = longAvgSpeed,
+            longTermAverageFuelKmL = longAvgFuel,
             activeAlerts = globalAlerts
         )
     }.stateIn(

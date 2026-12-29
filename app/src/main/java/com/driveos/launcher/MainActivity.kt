@@ -515,7 +515,8 @@ class MainActivity : ComponentActivity() {
                                                 openSettings(SettingsTab.GPS, ScreenRoute.Home)
                                             }
                                         },
-                                        showObdPage = showObdOnHome
+                                        showObdPage = showObdOnHome,
+                                        isPro = licenseState.isPro
                                     )
 
                                     ScreenRoute.Gps -> {

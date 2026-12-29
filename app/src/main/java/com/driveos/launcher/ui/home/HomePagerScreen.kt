@@ -70,7 +70,8 @@ fun HomePagerScreen(
     nativeGpsEnabled: Boolean = false,
     nativeMapContent: (@Composable (isActive: Boolean, onCycleCardMode: () -> Unit, onExpandFullscreen: () -> Unit) -> Unit)? = null,
     onOpenNativeGps: () -> Unit = {},
-    showObdPage: Boolean = true
+    showObdPage: Boolean = true,
+    isPro: Boolean = false
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
@@ -96,31 +97,54 @@ fun HomePagerScreen(
                 .fillMaxWidth()
         ) { page ->
             val renderDashboard: @Composable () -> Unit = {
-                DashboardPage(
-                    settings = settings,
-                    homeThemeData = homeThemeData,
-                    navigationState = navigationState,
-                    mediaState = mediaState,
-                    idleMusicApp = idleMusicApp,
-                    systemStatus = systemStatus,
-                    onOpenActiveNav = onOpenActiveNav,
-                    onHomeClick = onHomeClick,
-                    onWorkClick = onWorkClick,
-                    onOpenMapClick = onOpenMapClick,
-                    onTogglePlayPause = onTogglePlayPause,
-                    onPrevious = onPrevious,
-                    onNext = onNext,
-                    onOpenMusicApp = onOpenMusicApp,
-                    onPlayIdleApp = onPlayIdleApp,
-                    isMediaMuted = isMediaMuted,
-                    onVolumeDown = onVolumeDown,
-                    onToggleMute = onToggleMute,
-                    onVolumeUp = onVolumeUp,
-                    nativeGpsEnabled = nativeGpsEnabled,
-                    isMapSurfaceActive = pagerState.currentPage == dashboardPageIndex,
-                    nativeMapContent = nativeMapContent,
-                    onExpandNativeGps = onOpenNativeGps
-                )
+                if (settings.themeId == "vw_play" && isPro) {
+                    VwPlayDashboardPage(
+                        settings = settings,
+                        homeThemeData = homeThemeData,
+                        navigationState = navigationState,
+                        mediaState = mediaState,
+                        isMediaMuted = isMediaMuted,
+                        nativeGpsEnabled = nativeGpsEnabled,
+                        isMapSurfaceActive = pagerState.currentPage == dashboardPageIndex,
+                        nativeMapContent = nativeMapContent,
+                        onOpenMapClick = onOpenMapClick,
+                        onOpenNativeGps = onOpenNativeGps,
+                        onVolumeUp = onVolumeUp,
+                        onToggleMute = onToggleMute,
+                        onVolumeDown = onVolumeDown,
+                        onOpenDrawer = onOpenDrawer,
+                        onTogglePlayPause = onTogglePlayPause,
+                        onPrevious = onPrevious,
+                        onNext = onNext,
+                        onOpenMusicApp = onOpenMusicApp
+                    )
+                } else {
+                    DashboardPage(
+                        settings = settings,
+                        homeThemeData = homeThemeData,
+                        navigationState = navigationState,
+                        mediaState = mediaState,
+                        idleMusicApp = idleMusicApp,
+                        systemStatus = systemStatus,
+                        onOpenActiveNav = onOpenActiveNav,
+                        onHomeClick = onHomeClick,
+                        onWorkClick = onWorkClick,
+                        onOpenMapClick = onOpenMapClick,
+                        onTogglePlayPause = onTogglePlayPause,
+                        onPrevious = onPrevious,
+                        onNext = onNext,
+                        onOpenMusicApp = onOpenMusicApp,
+                        onPlayIdleApp = onPlayIdleApp,
+                        isMediaMuted = isMediaMuted,
+                        onVolumeDown = onVolumeDown,
+                        onToggleMute = onToggleMute,
+                        onVolumeUp = onVolumeUp,
+                        nativeGpsEnabled = nativeGpsEnabled,
+                        isMapSurfaceActive = pagerState.currentPage == dashboardPageIndex,
+                        nativeMapContent = nativeMapContent,
+                        onExpandNativeGps = onOpenNativeGps
+                    )
+                }
             }
             val renderFavorites: @Composable () -> Unit = {
                 FavoritesPage(
