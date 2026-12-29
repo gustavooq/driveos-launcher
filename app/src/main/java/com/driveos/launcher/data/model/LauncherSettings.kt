@@ -91,6 +91,42 @@ enum class DrawerIconSize(val id: String, val label: String, val sizeDp: Int) {
     }
 }
 
+enum class BmwAccentPreset(val id: String, val label: String) {
+    BLUE("blue", "Azul BMW"),
+    AMBER("amber", "Âmbar"),
+    M_SPORT("m_sport", "M Sport");
+
+    companion object {
+        fun fromId(id: String?): BmwAccentPreset =
+            entries.firstOrNull { it.id == id } ?: BLUE
+    }
+}
+
+enum class BmwClockCardMode(val id: String, val label: String) {
+    WEATHER("weather", "Clima (GPS)"),
+    OBD_SPEED("obd_speed", "Velocidade & OBD"),
+    CLOCK_ONLY("clock_only", "Só Relógio");
+
+    companion object {
+        fun fromId(id: String?): BmwClockCardMode =
+            entries.firstOrNull { it.id == id } ?: WEATHER
+    }
+}
+
+enum class BmwVehicleMetric(val id: String, val label: String) {
+    RANGE("range", "Autonomia"),
+    COOLANT("coolant", "Temp. Água"),
+    BATTERY("battery", "Bateria"),
+    TANK_LITERS("tank", "Tanque (L)"),
+    AVG_FUEL("avg_fuel", "Consumo"),
+    STATUS("status", "Status ECU");
+
+    companion object {
+        fun fromId(id: String?): BmwVehicleMetric =
+            entries.firstOrNull { it.id == id } ?: RANGE
+    }
+}
+
 data class LauncherSettings(
     val useAlbumAccentColor: Boolean = true,
     val fixedAccentColorHex: Long = DriveOsPalettes.DEFAULT_ACCENT,
@@ -125,7 +161,12 @@ data class LauncherSettings(
     val hiddenApps: Set<String> = emptySet(),
     val drawerCustomOrder: List<String> = emptyList(),
     val drawerIconSize: DrawerIconSize = DrawerIconSize.MEDIUM,
-    val onboardingCompleted: Boolean = false
+    val bmwAccentPreset: BmwAccentPreset = BmwAccentPreset.BLUE,
+    val bmwClockCardMode: BmwClockCardMode = BmwClockCardMode.WEATHER,
+    val bmwVehicleSlot1: BmwVehicleMetric = BmwVehicleMetric.RANGE,
+    val bmwVehicleSlot2: BmwVehicleMetric = BmwVehicleMetric.COOLANT,
+    val bmwVehicleSlot3: BmwVehicleMetric = BmwVehicleMetric.STATUS,
+    val onboardingCompleted: Boolean = true
 ) {
     val hasHomeDestination: Boolean
         get() = homeAddress.isNotBlank() || (homeLat != null && homeLng != null)

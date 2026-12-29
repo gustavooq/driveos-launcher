@@ -14,6 +14,9 @@ import com.driveos.feature.obd.data.preferences.ObdSettings
 import com.driveos.feature.obd.domain.model.AlertType
 import com.driveos.feature.obd.domain.model.DashboardLayoutPreset
 import com.driveos.feature.obd.obd.model.SimulatorScenario
+import com.driveos.launcher.data.model.BmwAccentPreset
+import com.driveos.launcher.data.model.BmwClockCardMode
+import com.driveos.launcher.data.model.BmwVehicleMetric
 import com.driveos.launcher.data.model.ClockAlignment
 import com.driveos.launcher.data.model.ClockFormat
 import com.driveos.launcher.data.model.ClockSize
@@ -69,6 +72,11 @@ class DriveOsBackupSerializerTest {
                 hiddenApps = setOf("com.example.hidden"),
                 drawerCustomOrder = listOf("com.waze/com.waze.FreeMapAppActivity"),
                 drawerIconSize = DrawerIconSize.LARGE,
+                bmwAccentPreset = BmwAccentPreset.M_SPORT,
+                bmwClockCardMode = BmwClockCardMode.OBD_SPEED,
+                bmwVehicleSlot1 = BmwVehicleMetric.TANK_LITERS,
+                bmwVehicleSlot2 = BmwVehicleMetric.BATTERY,
+                bmwVehicleSlot3 = BmwVehicleMetric.AVG_FUEL,
                 onboardingCompleted = true
             ),
             vehicle = UnifiedVehicleProfile(
@@ -132,6 +140,11 @@ class DriveOsBackupSerializerTest {
         assertEquals(original.launcher.themeColorMode, parsed.launcher.themeColorMode)
         assertEquals(original.launcher.favoriteApps, parsed.launcher.favoriteApps)
         assertEquals(original.launcher.hiddenApps, parsed.launcher.hiddenApps)
+        assertEquals(original.launcher.bmwAccentPreset, parsed.launcher.bmwAccentPreset)
+        assertEquals(original.launcher.bmwClockCardMode, parsed.launcher.bmwClockCardMode)
+        assertEquals(original.launcher.bmwVehicleSlot1, parsed.launcher.bmwVehicleSlot1)
+        assertEquals(original.launcher.bmwVehicleSlot2, parsed.launcher.bmwVehicleSlot2)
+        assertEquals(original.launcher.bmwVehicleSlot3, parsed.launcher.bmwVehicleSlot3)
 
         assertEquals(original.vehicle.name, parsed.vehicle.name)
         assertEquals(original.vehicle.vehicleReturnDelaySeconds, parsed.vehicle.vehicleReturnDelaySeconds)
