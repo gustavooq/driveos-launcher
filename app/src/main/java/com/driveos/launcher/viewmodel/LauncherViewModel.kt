@@ -274,6 +274,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             speedometer.locationFlow.collect { snapshot ->
                 if (licenseState.value.isPro) {
                     gpsCoordinator.onLocationUpdate(snapshot)
+                obdCoordinator.onGpsLocationSample(snapshot)
                 }
             }
         }

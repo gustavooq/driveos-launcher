@@ -4,9 +4,13 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import com.driveos.core.telemetry.GlobalObdAlert
+import com.driveos.core.telemetry.LocationSnapshot
 import com.driveos.core.telemetry.ObdHomeTelemetry
 import com.driveos.core.telemetry.ObdSpeedReading
 import com.driveos.core.telemetry.SpeedSourcePreference
+import com.driveos.core.telemetry.TripTrackPoint
+import com.driveos.core.telemetry.TripTrackRecorder
+import com.driveos.core.telemetry.TripTrackStorage
 import com.driveos.core.telemetry.UnifiedVehicleProfile
 import com.driveos.core.telemetry.VehicleProfileRepository
 import com.driveos.feature.obd.data.preferences.ObdSettings
@@ -75,6 +79,8 @@ class ObdRuntimeCoordinator(
 
     private val scheduler = PriorityPollingScheduler()
     private val tripEngine = TripComputerEngine()
+    private val tripTrackRecorder = TripTrackRecorder()
+    private val tripTrackStorage = TripTrackStorage(context)
     private val alertEngine = SmartAlertEngine()
     private val lifecycleLock = Any()
     private val tripLock = Any()
@@ -97,6 +103,9 @@ class ObdRuntimeCoordinator(
 
     private val _tripState = MutableStateFlow(TripState())
     val tripState: StateFlow<TripState> = _tripState.asStateFlow()
+
+    private val _currentTripTrack = MutableStateFlow<List<TripTrackPoint>>(emptyList())
+    val currentTripTrack: StateFlow<List<TripTrackPoint>> = _currentTripTrack.asStateFlow()
 
     private val _activeAlerts = MutableStateFlow<List<ActiveAlert>>(emptyList())
     val activeAlerts: StateFlow<List<ActiveAlert>> = _activeAlerts.asStateFlow()
@@ -344,10 +353,38 @@ class ObdRuntimeCoordinator(
         _connectionState.value = ConnectionState.Disconnected
     }
 
+    fun onGpsLocationSample(snapshot: LocationSnapshot) {
+        if (!snapshot.hasFix) return
+        val nowMs = if (snapshot.timestampMs > 0L) snapshot.timestampMs else System.currentTimeMillis()
+        val obdReading = _obdSpeedFlow.value
+        val speedKmh = if (obdReading != null && (nowMs - obdReading.timestampMs) <= 4_000L) {
+            obdReading.speedKmh.toFloat()
+        } else {
+            snapshot.speedKmh.toFloat()
+        }
+        val added = synchronized(tripLock) {
+            tripTrackRecorder.record(
+                lat = snapshot.latitude,
+                lng = snapshot.longitude,
+                speedKmh = speedKmh,
+                timestampMs = nowMs
+            )
+        }
+        if (added) {
+            _currentTripTrack.value = synchronized(tripLock) { tripTrackRecorder.snapshot() }
+        }
+    }
+
+    fun loadArchivedTripTrack(tripId: Long): List<TripTrackPoint> = tripTrackStorage.loadTrack(tripId)
+
     fun resetTrip() {
         val now = System.currentTimeMillis()
         archiveTripSummaryIfMeaningful(now)
-        _tripState.value = synchronized(tripLock) { tripEngine.reset(now) }
+        _tripState.value = synchronized(tripLock) {
+            tripTrackRecorder.reset()
+            tripEngine.reset(now)
+        }
+        _currentTripTrack.value = emptyList()
         synchronized(alertLock) { alertEngine.resetTripSilences() }
         _activeAlerts.value = _activeAlerts.value.map { it.copy(isSilenced = false) }
         persistTripSnapshotNow()
@@ -360,24 +397,34 @@ class ObdRuntimeCoordinator(
 
     fun clearTripHistory() {
         scope.launch {
-            runCatching { settingsRepository.clearTripHistory() }
+            runCatching {
+                settingsRepository.clearTripHistory()
+                tripTrackStorage.clearAll()
+            }
         }
     }
 
     private fun archiveTripSummaryIfMeaningful(nowMs: Long) {
-        val summary = synchronized(tripLock) {
-            val current = tripEngine.currentState
-            if (current.lastUpdatedEpochMs > 0L && current.lastUpdatedEpochMs == lastArchivedTripUpdatedMs) {
-                return@synchronized null
-            }
-            val candidate = current.toSummaryRecordOrNull(endedAtEpochMs = nowMs)
-            if (candidate != null && current.lastUpdatedEpochMs > 0L) {
-                lastArchivedTripUpdatedMs = current.lastUpdatedEpochMs
-            }
-            candidate
-        } ?: return
+        val archived: Pair<com.driveos.feature.obd.domain.model.TripSummaryRecord, List<TripTrackPoint>> =
+            synchronized(tripLock) {
+                val current = tripEngine.currentState
+                if (current.lastUpdatedEpochMs > 0L && current.lastUpdatedEpochMs == lastArchivedTripUpdatedMs) {
+                    return@synchronized null
+                }
+                val candidate = current.toSummaryRecordOrNull(endedAtEpochMs = nowMs) ?: return@synchronized null
+                if (current.lastUpdatedEpochMs > 0L) {
+                    lastArchivedTripUpdatedMs = current.lastUpdatedEpochMs
+                }
+                candidate to tripTrackRecorder.snapshot()
+            } ?: return
+        val (summary, trackPoints) = archived
         scope.launch {
-            runCatching { settingsRepository.appendTripSummary(summary) }
+            runCatching {
+                tripTrackStorage.saveTrack(summary.id, trackPoints)
+                settingsRepository.appendTripSummary(summary)
+                val validIds = settingsRepository.settingsFlow.first().tripHistory.map { it.id }.toSet()
+                tripTrackStorage.pruneKeeping(validIds)
+            }
         }
     }
 

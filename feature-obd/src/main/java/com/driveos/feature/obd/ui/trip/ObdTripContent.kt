@@ -2,6 +2,7 @@ package com.driveos.feature.obd.ui.trip
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LocalGasStation
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -39,10 +41,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.driveos.core.telemetry.FuelType
 import com.driveos.core.ui.components.OemCard
 import com.driveos.core.ui.components.OemNumericValue
-import com.driveos.core.ui.components.OemSegmentedControl
 import com.driveos.core.ui.components.OemStatusBadge
 import com.driveos.core.ui.theme.LocalDriveOsTheme
 import com.driveos.feature.obd.domain.model.FuelEstimationMethod
@@ -56,11 +56,11 @@ import java.util.Locale
 @Composable
 fun ObdTripContent(
     uiState: ObdUiState,
-    onSelectFuel: (FuelType) -> Unit,
     onResetAverageSpeed: () -> Unit,
     onResetTrip: () -> Unit,
     onClearHistory: () -> Unit,
-    onOpenObdSettings: () -> Unit
+    onOpenObdSettings: () -> Unit,
+    onOpenTripOnMap: (Long?) -> Unit = {}
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
@@ -163,16 +163,6 @@ fun ObdTripContent(
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            OemSegmentedControl(
-                options = FuelType.entries,
-                selected = profile.fuelType,
-                labelProvider = { it.label },
-                onSelect = onSelectFuel,
-                fillWidth = true
-            )
         }
 
         // Tank liters + Estimated range row (derived from PID 012F + tank capacity + avg consumption)
@@ -298,7 +288,8 @@ fun ObdTripContent(
         if (tripHistory.isNotEmpty()) {
             TripSummaryHistoryCard(
                 history = tripHistory,
-                onClearHistory = onClearHistory
+                onClearHistory = onClearHistory,
+                onOpenTripOnMap = onOpenTripOnMap
             )
         }
 
@@ -440,7 +431,8 @@ private fun formatDuration(totalSeconds: Double): String {
 @Composable
 private fun TripSummaryHistoryCard(
     history: List<TripSummaryRecord>,
-    onClearHistory: () -> Unit
+    onClearHistory: () -> Unit,
+    onOpenTripOnMap: (Long?) -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
@@ -469,13 +461,31 @@ private fun TripSummaryHistoryCard(
                     fontSize = 11.sp
                 )
             }
-            TextButton(onClick = onClearHistory) {
-                Text(
-                    text = "Limpar histórico",
-                    color = palette.textSecondary,
-                    fontFamily = theme.uiFont,
-                    fontSize = 12.sp
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { onOpenTripOnMap(latest.id) }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Map,
+                        contentDescription = null,
+                        tint = theme.accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Ver no mapa",
+                        color = theme.accent,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp
+                    )
+                }
+                TextButton(onClick = onClearHistory) {
+                    Text(
+                        text = "Limpar histórico",
+                        color = palette.textSecondary,
+                        fontFamily = theme.uiFont,
+                        fontSize = 12.sp
+                    )
+                }
             }
         }
 
@@ -525,6 +535,7 @@ private fun TripSummaryHistoryCard(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(palette.surfaceElevated)
+                            .clickable { onOpenTripOnMap(item.id) }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -535,13 +546,24 @@ private fun TripSummaryHistoryCard(
                             fontFamily = theme.uiFont,
                             fontSize = 12.sp
                         )
-                        Text(
-                            text = "${formatDec(item.distanceKm, 1)} km • ${formatDuration(item.elapsedSeconds)} • Méd ${item.averageSpeedKmh.toInt()} km/h • Máx ${item.maxSpeedKmh.toInt()} km/h",
-                            color = palette.textPrimary,
-                            fontFamily = theme.uiFont,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "${formatDec(item.distanceKm, 1)} km • ${formatDuration(item.elapsedSeconds)} • Méd ${item.averageSpeedKmh.toInt()} km/h • Máx ${item.maxSpeedKmh.toInt()} km/h",
+                                color = palette.textPrimary,
+                                fontFamily = theme.uiFont,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 12.sp
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.Map,
+                                contentDescription = "Ver rota no mapa",
+                                tint = theme.accent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }

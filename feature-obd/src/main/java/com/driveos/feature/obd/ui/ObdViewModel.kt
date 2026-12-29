@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.driveos.core.telemetry.FuelType
 import com.driveos.core.telemetry.SpeedSourcePreference
+import com.driveos.core.telemetry.TripTrackPoint
 import com.driveos.core.telemetry.UnifiedVehicleProfile
 import com.driveos.feature.obd.data.preferences.ObdSettings
 import com.driveos.feature.obd.domain.model.ActiveAlert
@@ -194,6 +195,11 @@ class ObdViewModel(application: Application) : AndroidViewModel(application) {
             postFeedback("Slots restaurados para o padrão do layout.")
         }
     }
+
+    val currentTripTrack: StateFlow<List<TripTrackPoint>> = coordinator.currentTripTrack
+
+    fun loadArchivedTripTrack(tripId: Long): List<TripTrackPoint> =
+        coordinator.loadArchivedTripTrack(tripId)
 
     // Trip & Quick Flex Fuel Switch
     fun resetTrip() {

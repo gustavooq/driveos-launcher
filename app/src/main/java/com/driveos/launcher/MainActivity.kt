@@ -382,6 +382,54 @@ class MainActivity : ComponentActivity() {
                                                 onConsumeRequestedTab = { requestedObdTab = null },
                                                 onOpenObdSettings = {
                                                     openSettings(SettingsTab.OBD, ScreenRoute.Home)
+                                                },
+                                                tripMapContent = { slot ->
+                                                    val dateFmt = remember {
+                                                        java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault())
+                                                    }
+                                                    val tripOptions = remember(slot.tripState, slot.tripHistory) {
+                                                        buildList {
+                                                            val cur = slot.tripState
+                                                            add(
+                                                                com.driveos.feature.gps.ui.TripMapOption(
+                                                                    id = null,
+                                                                    title = "Viagem Atual",
+                                                                    distanceLabel = String.format(java.util.Locale.US, "%.1f km", cur.distanceKm).replace('.', ','),
+                                                                    durationLabel = formatTripDurationShort(cur.elapsedSeconds),
+                                                                    speedLabel = "${cur.averageSpeedKmh.toInt()} / ${cur.maxSpeedKmh.toInt()} km/h",
+                                                                    fuelLabel = cur.averageKmPerL?.let {
+                                                                        String.format(java.util.Locale.US, "%.1f km/L", it).replace('.', ',')
+                                                                    } ?: "--"
+                                                                )
+                                                            )
+                                                            slot.tripHistory.forEach { h ->
+                                                                add(
+                                                                    com.driveos.feature.gps.ui.TripMapOption(
+                                                                        id = h.id,
+                                                                        title = dateFmt.format(java.util.Date(h.endedAtEpochMs)),
+                                                                        distanceLabel = String.format(java.util.Locale.US, "%.1f km", h.distanceKm).replace('.', ','),
+                                                                        durationLabel = formatTripDurationShort(h.elapsedSeconds),
+                                                                        speedLabel = "${h.averageSpeedKmh.toInt()} / ${h.maxSpeedKmh.toInt()} km/h",
+                                                                        fuelLabel = h.averageKmPerL?.let {
+                                                                            String.format(java.util.Locale.US, "%.1f km/L", it).replace('.', ',')
+                                                                        } ?: "--"
+                                                                    )
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    val activePoints = remember(slot.selectedTripId, slot.currentTripTrack) {
+                                                        val id = slot.selectedTripId
+                                                        if (id == null) slot.currentTripTrack else slot.loadArchivedTrack(id)
+                                                    }
+                                                    com.driveos.feature.gps.ui.TripSpeedMapContent(
+                                                        isVisible = slot.isVisible && currentRoute == ScreenRoute.Home,
+                                                        tripOptions = tripOptions,
+                                                        selectedTripId = slot.selectedTripId,
+                                                        points = activePoints,
+                                                        onSelectTrip = slot.onSelectTrip,
+                                                        onBackToDashboard = slot.onBackToDashboard
+                                                    )
                                                 }
                                             )
                                         },
@@ -775,5 +823,17 @@ class MainActivity : ComponentActivity() {
         private const val HOME_PAGE_COUNT = 3
         private const val HOME_OBD_PAGE = 0
         private const val HOME_DASHBOARD_PAGE = 1
+    }
+}
+
+private fun formatTripDurationShort(totalSeconds: Double): String {
+    val sec = totalSeconds.toLong().coerceAtLeast(0L)
+    val h = sec / 3600
+    val m = (sec % 3600) / 60
+    val s = sec % 60
+    return if (h > 0) {
+        String.format(java.util.Locale.US, "%dh%02d", h, m)
+    } else {
+        String.format(java.util.Locale.US, "%02d:%02d", m, s)
     }
 }
