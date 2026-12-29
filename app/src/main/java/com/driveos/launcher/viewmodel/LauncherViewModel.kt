@@ -27,6 +27,9 @@ import com.driveos.launcher.data.backup.DriveOsBackupManager
 import com.driveos.launcher.data.license.LicenseActivationResult
 import com.driveos.launcher.data.license.LicenseState
 import com.driveos.launcher.data.model.AppInfo
+import com.driveos.launcher.data.model.BmwAccentPreset
+import com.driveos.launcher.data.model.BmwClockCardMode
+import com.driveos.launcher.data.model.BmwVehicleMetric
 import com.driveos.launcher.data.model.ClockAlignment
 import com.driveos.launcher.data.model.ClockFormat
 import com.driveos.launcher.data.model.ClockSize
@@ -621,6 +624,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setThemeId(themeId: String) {
         viewModelScope.launch { settingsRepo.setThemeId(themeId) }
+    }
+
+    fun setBmwAccentPreset(preset: BmwAccentPreset) {
+        viewModelScope.launch { settingsRepo.setBmwAccentPreset(preset) }
+    }
+
+    fun setBmwClockCardMode(mode: BmwClockCardMode) {
+        viewModelScope.launch { settingsRepo.setBmwClockCardMode(mode) }
+    }
+
+    fun setBmwVehicleSlot(slotIndex: Int, metric: BmwVehicleMetric) {
+        viewModelScope.launch { settingsRepo.setBmwVehicleSlot(slotIndex, metric) }
     }
 
     fun setThemeColorMode(mode: ThemeColorMode) {

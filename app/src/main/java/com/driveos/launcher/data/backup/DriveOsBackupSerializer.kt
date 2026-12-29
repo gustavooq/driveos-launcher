@@ -18,6 +18,9 @@ import com.driveos.feature.obd.obd.model.ObdPidCatalog
 import com.driveos.feature.obd.obd.model.ObdPidId
 import com.driveos.feature.obd.obd.model.SimulatorScenario
 import com.driveos.launcher.data.apps.FavoritesSlotManager
+import com.driveos.launcher.data.model.BmwAccentPreset
+import com.driveos.launcher.data.model.BmwClockCardMode
+import com.driveos.launcher.data.model.BmwVehicleMetric
 import com.driveos.launcher.data.model.ClockAlignment
 import com.driveos.launcher.data.model.ClockFormat
 import com.driveos.launcher.data.model.ClockSize
@@ -162,6 +165,11 @@ object DriveOsBackupSerializer {
         put("defaultNavPackage", s.defaultNavPackage)
         put("defaultMusicSource", s.defaultMusicSource)
         put("drawerIconSize", s.drawerIconSize.id)
+        put("bmwAccentPreset", s.bmwAccentPreset.id)
+        put("bmwClockCardMode", s.bmwClockCardMode.id)
+        put("bmwVehicleSlot1", s.bmwVehicleSlot1.id)
+        put("bmwVehicleSlot2", s.bmwVehicleSlot2.id)
+        put("bmwVehicleSlot3", s.bmwVehicleSlot3.id)
         put("favoriteApps", JSONObject().apply {
             s.favoriteApps.forEach { (slot, component) -> put(slot.toString(), component) }
         })
@@ -224,6 +232,11 @@ object DriveOsBackupSerializer {
             hiddenApps = hidden,
             drawerCustomOrder = drawerOrder,
             drawerIconSize = DrawerIconSize.fromId(obj.optString("drawerIconSize")),
+            bmwAccentPreset = BmwAccentPreset.fromId(obj.optString("bmwAccentPreset")),
+            bmwClockCardMode = BmwClockCardMode.fromId(obj.optString("bmwClockCardMode")),
+            bmwVehicleSlot1 = BmwVehicleMetric.fromId(obj.optString("bmwVehicleSlot1", BmwVehicleMetric.RANGE.id)),
+            bmwVehicleSlot2 = BmwVehicleMetric.fromId(obj.optString("bmwVehicleSlot2", BmwVehicleMetric.COOLANT.id)),
+            bmwVehicleSlot3 = BmwVehicleMetric.fromId(obj.optString("bmwVehicleSlot3", BmwVehicleMetric.STATUS.id)),
             onboardingCompleted = true
         )
     }

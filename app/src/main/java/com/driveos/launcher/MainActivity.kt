@@ -59,7 +59,6 @@ import com.driveos.feature.obd.ui.ObdSubTab
 import com.driveos.launcher.data.model.LauncherSettings
 import com.driveos.launcher.ui.drawer.AppDrawerScreen
 import com.driveos.launcher.ui.home.HomePagerScreen
-import com.driveos.launcher.ui.onboarding.OnboardingScreen
 import com.driveos.launcher.ui.settings.SettingsScreen
 import com.driveos.launcher.ui.welcome.WelcomeSplashOverlay
 import com.driveos.launcher.viewmodel.LauncherViewModel
@@ -111,6 +110,7 @@ class MainActivity : ComponentActivity() {
             val gpsHomeTelemetry by viewModel.gpsHomeTelemetry.collectAsStateWithLifecycle()
             val licenseState by viewModel.licenseState.collectAsStateWithLifecycle()
             val showObdOnHome by viewModel.effectiveShowObdOnHome.collectAsStateWithLifecycle()
+            val latestGpsLocation by viewModel.gpsCoordinator.latestLocation.collectAsStateWithLifecycle()
             val effectiveNativeGpsEnabled by viewModel.effectiveNativeGpsEnabled.collectAsStateWithLifecycle()
             val homeThemeData by viewModel.homeThemeData.collectAsStateWithLifecycle()
             val navigationState by viewModel.navigationState.collectAsStateWithLifecycle()
@@ -142,10 +142,8 @@ class MainActivity : ComponentActivity() {
                 applySystemBars(fullscreen = settings.fullscreenMode, isDark = isDark)
             }
 
-            LaunchedEffect(settings.onboardingCompleted) {
-                if (settings.onboardingCompleted) {
-                    viewModel.triggerColdLaunchWakeIfNeeded()
-                }
+            LaunchedEffect(Unit) {
+                viewModel.triggerColdLaunchWakeIfNeeded()
             }
 
             LaunchedEffect(toastMessage) {
@@ -250,8 +248,8 @@ class MainActivity : ComponentActivity() {
             var pendingHomePage by remember { mutableStateOf<Int?>(null) }
             var requestedObdTab by remember { mutableStateOf<ObdSubTab?>(null) }
 
-            LaunchedEffect(settings.onboardingCompleted, showObdOnHome) {
-                if (settings.onboardingCompleted && pendingHomePage == null) {
+            LaunchedEffect(showObdOnHome) {
+                if (pendingHomePage == null) {
                     // Wait one frame so HorizontalPager is attached with the updated pageCount
                     withFrameNanos { }
                     if (pagerState.currentPage != homeDashboardPage) {
@@ -276,9 +274,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(incomingDeepLink, settings.onboardingCompleted) {
+            LaunchedEffect(incomingDeepLink) {
                 val target = incomingDeepLink ?: return@LaunchedEffect
-                if (!settings.onboardingCompleted) return@LaunchedEffect
                 splashDismissed = true
                 when (target) {
                     DriveOsDeepLink.HOME -> {
@@ -336,21 +333,8 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .background(palette.background)
                 ) {
-                    if (!settings.onboardingCompleted) {
-                        OnboardingScreen(
-                            permissions = permissions,
-                            onRequestNotificationAccess = viewModel::openNotificationListenerSettings,
-                            onRequestLocationPermission = requestLocation,
-                            onRequestDefaultLauncher = viewModel::openHomeSettings,
-                            onRequestAudioPermission = requestAudio,
-                            onFinish = {
-                                splashDismissed = true
-                                viewModel.completeOnboarding()
-                            }
-                        )
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            AnimatedContent(
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        AnimatedContent(
                                 targetState = currentRoute,
                                 modifier = Modifier.fillMaxSize(),
                                 transitionSpec = {
@@ -516,7 +500,8 @@ class MainActivity : ComponentActivity() {
                                             }
                                         },
                                         showObdPage = showObdOnHome,
-                                        isPro = licenseState.isPro
+                                        isPro = licenseState.isPro,
+                                        latestLocation = latestGpsLocation
                                     )
 
                                     ScreenRoute.Gps -> {
@@ -615,6 +600,9 @@ class MainActivity : ComponentActivity() {
                                         onClockAlignmentChange = viewModel::setClockAlignment,
                                         onClockSizeChange = viewModel::setClockSize,
                                         onThemeChange = viewModel::setThemeId,
+                                        onBmwAccentPresetChange = viewModel::setBmwAccentPreset,
+                                        onBmwClockCardModeChange = viewModel::setBmwClockCardMode,
+                                        onBmwVehicleSlotChange = viewModel::setBmwVehicleSlot,
                                         onThemeColorModeChange = viewModel::setThemeColorMode,
                                         onHomeDisplayModeChange = viewModel::setHomeDisplayMode,
                                         onFullscreenChange = viewModel::setFullscreenMode,
@@ -715,7 +703,6 @@ class MainActivity : ComponentActivity() {
                                 onFinished = { splashDismissed = true }
                             )
                         }
-                    }
 
                     OemToastBanner(message = toastMessage)
                 }

@@ -138,6 +138,9 @@ import com.driveos.launcher.data.license.PRO_PURCHASE_WHATSAPP_DISPLAY
 import com.driveos.launcher.data.license.PRO_PURCHASE_WHATSAPP_URL
 import com.driveos.launcher.data.license.QrCodeBitmapGenerator
 import com.driveos.launcher.data.model.AppInfo
+import com.driveos.launcher.data.model.BmwAccentPreset
+import com.driveos.launcher.data.model.BmwClockCardMode
+import com.driveos.launcher.data.model.BmwVehicleMetric
 import com.driveos.launcher.data.model.ClockAlignment
 import com.driveos.launcher.data.model.ClockFormat
 import com.driveos.launcher.data.model.ClockSize
@@ -187,6 +190,9 @@ fun SettingsScreen(
     onClockAlignmentChange: (ClockAlignment) -> Unit,
     onClockSizeChange: (ClockSize) -> Unit,
     onThemeChange: (String) -> Unit,
+    onBmwAccentPresetChange: (BmwAccentPreset) -> Unit,
+    onBmwClockCardModeChange: (BmwClockCardMode) -> Unit,
+    onBmwVehicleSlotChange: (Int, BmwVehicleMetric) -> Unit,
     onThemeColorModeChange: (ThemeColorMode) -> Unit,
     onHomeDisplayModeChange: (HomeDisplayMode) -> Unit,
     onFullscreenChange: (Boolean) -> Unit,
@@ -243,6 +249,7 @@ fun SettingsScreen(
     val palette = theme.palette
 
     var editingOemTheme by remember { mutableStateOf(false) }
+    var editingBmwTheme by remember { mutableStateOf(false) }
     var panelSubScreen by remember { mutableStateOf(PanelSubScreen.NONE) }
     var showQuickGuide by remember { mutableStateOf(false) }
     var showUpdatesSubScreen by remember { mutableStateOf(false) }
@@ -274,30 +281,30 @@ fun SettingsScreen(
             showQuickGuide -> showQuickGuide = false
             showUpdatesSubScreen -> showUpdatesSubScreen = false
             editingOemTheme -> editingOemTheme = false
+            editingBmwTheme -> editingBmwTheme = false
             else -> onBack()
         }
     }
 
-    val visibleTabs = remember(permissions.hasAnyMissing) {
-        buildList {
-            add(SettingsTab.PANEL)
-            add(SettingsTab.MUSIC)
-            add(SettingsTab.OBD)
-            add(SettingsTab.GPS)
-            add(SettingsTab.APPEARANCE)
-            add(SettingsTab.VEHICLE)
-            add(SettingsTab.THEMES)
-            add(SettingsTab.INFO)
-            if (permissions.hasAnyMissing) {
-                add(SettingsTab.PERMISSIONS)
-            }
-        }
+    val visibleTabs = remember {
+        listOf(
+            SettingsTab.PANEL,
+            SettingsTab.MUSIC,
+            SettingsTab.OBD,
+            SettingsTab.GPS,
+            SettingsTab.APPEARANCE,
+            SettingsTab.VEHICLE,
+            SettingsTab.THEMES,
+            SettingsTab.PERMISSIONS,
+            SettingsTab.INFO
+        )
     }
 
     var selectedTab by remember { mutableStateOf(initialTab) }
     LaunchedEffect(initialTab) {
         selectedTab = initialTab
         editingOemTheme = false
+        editingBmwTheme = false
         panelSubScreen = PanelSubScreen.NONE
         showQuickGuide = false
         showUpdatesSubScreen = false
@@ -586,6 +593,17 @@ fun SettingsScreen(
                         settings = settings,
                         onHomeDisplayModeChange = onHomeDisplayModeChange
                     )
+                } else if (selectedTab == SettingsTab.THEMES && editingBmwTheme) {
+                    SubScreenHeader(
+                        title = "Tema BMW iDrive",
+                        onBack = { editingBmwTheme = false }
+                    )
+                    BmwThemeConfigSection(
+                        settings = settings,
+                        onBmwAccentPresetChange = onBmwAccentPresetChange,
+                        onBmwClockCardModeChange = onBmwClockCardModeChange,
+                        onBmwVehicleSlotChange = onBmwVehicleSlotChange
+                    )
                 } else {
                     Text(
                         text = selectedTab.label,
@@ -724,6 +742,7 @@ fun SettingsScreen(
                             settings = settings,
                             onSelectTheme = onThemeChange,
                             onOpenOemThemeConfig = { editingOemTheme = true },
+                            onOpenBmwThemeConfig = { editingBmwTheme = true },
                             onOpenLicense = { showLicenseSheet = true }
                         )
 
@@ -2165,12 +2184,14 @@ private fun ThemesSection(
     settings: LauncherSettings,
     onSelectTheme: (String) -> Unit,
     onOpenOemThemeConfig: () -> Unit,
+    onOpenBmwThemeConfig: () -> Unit,
     onOpenLicense: () -> Unit
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
-    val isOemSelected = selectedThemeId == "oem_clean" || (!isPro && selectedThemeId == "vw_play")
+    val isOemSelected = selectedThemeId == "oem_clean" || (!isPro && selectedThemeId != "oem_clean")
     val isVwSelected = isPro && selectedThemeId == "vw_play"
+    val isBmwSelected = isPro && selectedThemeId == "bmw_idrive"
 
     Surface(
         onClick = { onSelectTheme("oem_clean") },
@@ -2331,6 +2352,110 @@ private fun ThemesSection(
         }
     }
 
+    Spacer(modifier = Modifier.height(14.dp))
+
+    // Tema BMW iDrive — PRO (Configurável)
+    Surface(
+        onClick = {
+            if (isPro) onSelectTheme("bmw_idrive") else onOpenLicense()
+        },
+        shape = RoundedCornerShape(20.dp),
+        color = palette.surface,
+        border = BorderStroke(
+            width = if (isBmwSelected) 1.5.dp else 1.dp,
+            color = if (isBmwSelected) Color(0xFF2563EB) else palette.border
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(22.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "BMW iDrive",
+                        color = palette.textPrimary,
+                        fontFamily = theme.displayFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = (18 * theme.scaleFactor).coerceAtMost(24f).sp
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFF2563EB).copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.6f))
+                    ) {
+                        Text(
+                            text = "PRO",
+                            color = Color(0xFF38BDF8),
+                            fontFamily = theme.uiFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.5.sp,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Painel de 3 colunas (GPS, Relógio/Clima + Meu Veículo e Música) com dock inferior e indicadores configuráveis.",
+                    color = palette.textSecondary,
+                    fontFamily = theme.uiFont,
+                    fontSize = (14 * theme.scaleFactor).coerceAtMost(18f).sp
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = when {
+                        isBmwSelected -> Color(0xFF2563EB)
+                        isPro -> theme.accentSoft
+                        else -> palette.surfaceElevated
+                    },
+                    border = BorderStroke(1.dp, if (isPro) Color(0xFF38BDF8) else palette.border)
+                ) {
+                    Text(
+                        text = when {
+                            isBmwSelected -> "Ativo"
+                            isPro -> "Usar"
+                            else -> "Liberar PRO"
+                        },
+                        color = if (isBmwSelected) Color.White else palette.textPrimary,
+                        fontFamily = theme.uiFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+                if (isPro) {
+                    Surface(
+                        onClick = onOpenBmwThemeConfig,
+                        shape = CircleShape,
+                        color = palette.surfaceElevated,
+                        border = BorderStroke(1.dp, palette.border),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = "Configurar tema BMW iDrive",
+                                tint = palette.textPrimary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Spacer(modifier = Modifier.height(16.dp))
 
     val dashColor = palette.border
@@ -2401,6 +2526,130 @@ private fun OemThemeConfigSection(
                     tint = theme.accent,
                     modifier = Modifier.size(22.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BmwThemeConfigSection(
+    settings: LauncherSettings,
+    onBmwAccentPresetChange: (BmwAccentPreset) -> Unit,
+    onBmwClockCardModeChange: (BmwClockCardMode) -> Unit,
+    onBmwVehicleSlotChange: (Int, BmwVehicleMetric) -> Unit
+) {
+    val theme = LocalDriveOsTheme.current
+    val palette = theme.palette
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        OemCard(contentPadding = PaddingValues(16.dp)) {
+            OemSectionTitle(
+                title = "Estilo de cor do BMW iDrive",
+                subtitle = "Define o brilho dos cards, detalhes e botão Play."
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            OemSegmentedControl(
+                options = BmwAccentPreset.entries,
+                selected = settings.bmwAccentPreset,
+                labelProvider = { it.label },
+                onSelect = onBmwAccentPresetChange,
+                fillWidth = true
+            )
+        }
+
+        OemCard(contentPadding = PaddingValues(16.dp)) {
+            OemSectionTitle(
+                title = "Card do Relógio (centro-topo)",
+                subtitle = "Escolha o que aparece ao lado da hora."
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            OemSegmentedControl(
+                options = BmwClockCardMode.entries,
+                selected = settings.bmwClockCardMode,
+                labelProvider = { it.label },
+                onSelect = onBmwClockCardModeChange,
+                fillWidth = true
+            )
+        }
+
+        OemCard(contentPadding = PaddingValues(16.dp)) {
+            OemSectionTitle(
+                title = "3 Indicadores do Veículo (OBD-II)",
+                subtitle = "Personalize os 3 dados exibidos abaixo da foto do carro."
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val slots = listOf(
+                0 to ("Indicador 1 (Esquerda)" to settings.bmwVehicleSlot1),
+                1 to ("Indicador 2 (Centro)" to settings.bmwVehicleSlot2),
+                2 to ("Indicador 3 (Direita)" to settings.bmwVehicleSlot3)
+            )
+            slots.forEachIndexed { idx, (slotIndex, pair) ->
+                val (slotTitle, currentMetric) = pair
+                Text(
+                    text = slotTitle,
+                    color = palette.textPrimary,
+                    fontFamily = theme.uiFont,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    BmwVehicleMetric.entries.take(3).forEach { metric ->
+                        val selected = metric == currentMetric
+                        Surface(
+                            onClick = { onBmwVehicleSlotChange(slotIndex, metric) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) theme.accent else palette.surfaceElevated,
+                            border = BorderStroke(1.dp, if (selected) theme.accent else palette.border),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = metric.label,
+                                color = if (selected) theme.onAccent else palette.textPrimary,
+                                fontFamily = theme.uiFont,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    BmwVehicleMetric.entries.drop(3).forEach { metric ->
+                        val selected = metric == currentMetric
+                        Surface(
+                            onClick = { onBmwVehicleSlotChange(slotIndex, metric) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) theme.accent else palette.surfaceElevated,
+                            border = BorderStroke(1.dp, if (selected) theme.accent else palette.border),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = metric.label,
+                                color = if (selected) theme.onAccent else palette.textPrimary,
+                                fontFamily = theme.uiFont,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                            )
+                        }
+                    }
+                }
+                if (idx < slots.lastIndex) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(thickness = 0.5.dp, color = palette.border)
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
             }
         }
     }

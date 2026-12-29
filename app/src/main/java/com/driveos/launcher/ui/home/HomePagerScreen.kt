@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.driveos.core.telemetry.HomeThemeData
+import com.driveos.core.telemetry.LocationSnapshot
 import com.driveos.core.ui.theme.LocalDriveOsTheme
 import com.driveos.launcher.data.model.AppInfo
 import com.driveos.launcher.data.model.LauncherSettings
@@ -71,7 +72,8 @@ fun HomePagerScreen(
     nativeMapContent: (@Composable (isActive: Boolean, onCycleCardMode: () -> Unit, onExpandFullscreen: () -> Unit) -> Unit)? = null,
     onOpenNativeGps: () -> Unit = {},
     showObdPage: Boolean = true,
-    isPro: Boolean = false
+    isPro: Boolean = false,
+    latestLocation: LocationSnapshot = LocationSnapshot()
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
@@ -97,8 +99,31 @@ fun HomePagerScreen(
                 .fillMaxWidth()
         ) { page ->
             val renderDashboard: @Composable () -> Unit = {
-                if (settings.themeId == "vw_play" && isPro) {
-                    VwPlayDashboardPage(
+                when {
+                    settings.themeId == "bmw_idrive" && isPro -> BmwIdriveDashboardPage(
+                        settings = settings,
+                        homeThemeData = homeThemeData,
+                        navigationState = navigationState,
+                        mediaState = mediaState,
+                        installedApps = installedApps,
+                        latestLocation = latestLocation,
+                        nativeGpsEnabled = nativeGpsEnabled,
+                        isMapSurfaceActive = pagerState.currentPage == dashboardPageIndex,
+                        nativeMapContent = nativeMapContent,
+                        onHomeClick = onHomeClick,
+                        onWorkClick = onWorkClick,
+                        onOpenMapClick = onOpenMapClick,
+                        onOpenNativeGps = onOpenNativeGps,
+                        onTogglePlayPause = onTogglePlayPause,
+                        onPrevious = onPrevious,
+                        onNext = onNext,
+                        onOpenMusicApp = onOpenMusicApp,
+                        onOpenNativeMusic = onOpenNativeMusic,
+                        onLaunchApp = onLaunchApp,
+                        onOpenDrawer = onOpenDrawer,
+                        onOpenSettings = onOpenSettings
+                    )
+                    settings.themeId == "vw_play" && isPro -> VwPlayDashboardPage(
                         settings = settings,
                         homeThemeData = homeThemeData,
                         navigationState = navigationState,
@@ -118,8 +143,7 @@ fun HomePagerScreen(
                         onNext = onNext,
                         onOpenMusicApp = onOpenMusicApp
                     )
-                } else {
-                    DashboardPage(
+                    else -> DashboardPage(
                         settings = settings,
                         homeThemeData = homeThemeData,
                         navigationState = navigationState,

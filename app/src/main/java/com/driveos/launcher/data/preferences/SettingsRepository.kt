@@ -14,6 +14,9 @@ import com.driveos.core.ui.theme.FontPreset
 import com.driveos.core.ui.theme.ReadingScale
 import com.driveos.core.ui.theme.ThemeColorMode
 import com.driveos.launcher.data.apps.FavoritesSlotManager
+import com.driveos.launcher.data.model.BmwAccentPreset
+import com.driveos.launcher.data.model.BmwClockCardMode
+import com.driveos.launcher.data.model.BmwVehicleMetric
 import com.driveos.launcher.data.model.ClockAlignment
 import com.driveos.launcher.data.model.ClockFormat
 import com.driveos.launcher.data.model.ClockSize
@@ -65,6 +68,11 @@ class SettingsRepository(private val context: Context) {
         val HIDDEN_APPS = stringPreferencesKey("hidden_apps")
         val DRAWER_CUSTOM_ORDER = stringPreferencesKey("drawer_custom_order")
         val DRAWER_ICON_SIZE = stringPreferencesKey("drawer_icon_size")
+        val BMW_ACCENT_PRESET = stringPreferencesKey("bmw_accent_preset")
+        val BMW_CLOCK_CARD_MODE = stringPreferencesKey("bmw_clock_card_mode")
+        val BMW_VEHICLE_SLOT_1 = stringPreferencesKey("bmw_vehicle_slot_1")
+        val BMW_VEHICLE_SLOT_2 = stringPreferencesKey("bmw_vehicle_slot_2")
+        val BMW_VEHICLE_SLOT_3 = stringPreferencesKey("bmw_vehicle_slot_3")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
@@ -101,11 +109,21 @@ class SettingsRepository(private val context: Context) {
                 ?: LauncherSettings.NATIVE_MUSIC_TOKEN,
             customFallbackCoverPath = prefs[Keys.CUSTOM_FALLBACK_COVER_PATH],
             lastMediaPackage = prefs[Keys.LAST_MEDIA_PACKAGE],
-            favoriteApps = FavoritesSlotManager.ensureInvariant(decodeFavoriteMap(prefs[Keys.FAVORITE_APPS])),
+            favoriteApps = decodeFavoriteMap(prefs[Keys.FAVORITE_APPS]).let { rawFavs ->
+                FavoritesSlotManager.ensureInvariant(
+                    raw = rawFavs,
+                    includeNativeGps = rawFavs.values.any { it.trim() == LauncherSettings.NATIVE_GPS_TOKEN }
+                )
+            },
             hiddenApps = decodeList(prefs[Keys.HIDDEN_APPS]).toSet(),
             drawerCustomOrder = decodeList(prefs[Keys.DRAWER_CUSTOM_ORDER]),
             drawerIconSize = DrawerIconSize.fromId(prefs[Keys.DRAWER_ICON_SIZE]),
-            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
+            bmwAccentPreset = BmwAccentPreset.fromId(prefs[Keys.BMW_ACCENT_PRESET]),
+            bmwClockCardMode = BmwClockCardMode.fromId(prefs[Keys.BMW_CLOCK_CARD_MODE]),
+            bmwVehicleSlot1 = BmwVehicleMetric.fromId(prefs[Keys.BMW_VEHICLE_SLOT_1] ?: BmwVehicleMetric.RANGE.id),
+            bmwVehicleSlot2 = BmwVehicleMetric.fromId(prefs[Keys.BMW_VEHICLE_SLOT_2] ?: BmwVehicleMetric.COOLANT.id),
+            bmwVehicleSlot3 = BmwVehicleMetric.fromId(prefs[Keys.BMW_VEHICLE_SLOT_3] ?: BmwVehicleMetric.STATUS.id),
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: true
         )
     }
 
@@ -138,6 +156,24 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setThemeId(themeId: String) {
         context.dataStore.edit { it[Keys.THEME_ID] = themeId }
+    }
+
+    suspend fun setBmwAccentPreset(preset: BmwAccentPreset) {
+        context.dataStore.edit { it[Keys.BMW_ACCENT_PRESET] = preset.id }
+    }
+
+    suspend fun setBmwClockCardMode(mode: BmwClockCardMode) {
+        context.dataStore.edit { it[Keys.BMW_CLOCK_CARD_MODE] = mode.id }
+    }
+
+    suspend fun setBmwVehicleSlot(slotIndex: Int, metric: BmwVehicleMetric) {
+        context.dataStore.edit { prefs ->
+            when (slotIndex) {
+                0 -> prefs[Keys.BMW_VEHICLE_SLOT_1] = metric.id
+                1 -> prefs[Keys.BMW_VEHICLE_SLOT_2] = metric.id
+                2 -> prefs[Keys.BMW_VEHICLE_SLOT_3] = metric.id
+            }
+        }
     }
 
     suspend fun setThemeColorMode(mode: ThemeColorMode) {
@@ -364,6 +400,11 @@ class SettingsRepository(private val context: Context) {
                 prefs[Keys.DRAWER_CUSTOM_ORDER] = restored.drawerCustomOrder.joinToString("|")
             }
             prefs[Keys.DRAWER_ICON_SIZE] = restored.drawerIconSize.id
+            prefs[Keys.BMW_ACCENT_PRESET] = restored.bmwAccentPreset.id
+            prefs[Keys.BMW_CLOCK_CARD_MODE] = restored.bmwClockCardMode.id
+            prefs[Keys.BMW_VEHICLE_SLOT_1] = restored.bmwVehicleSlot1.id
+            prefs[Keys.BMW_VEHICLE_SLOT_2] = restored.bmwVehicleSlot2.id
+            prefs[Keys.BMW_VEHICLE_SLOT_3] = restored.bmwVehicleSlot3.id
             prefs[Keys.ONBOARDING_COMPLETED] = true
         }
     }
