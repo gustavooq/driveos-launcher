@@ -2356,41 +2356,10 @@ private fun ThemesSection(
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = if (isOemSelected) theme.accent else theme.accentSoft,
-                    border = BorderStroke(1.dp, theme.accent)
-                ) {
-                    Text(
-                        text = if (isOemSelected) "Ativo" else "Usar",
-                        color = if (isOemSelected) theme.onAccent else palette.textPrimary,
-                        fontFamily = theme.uiFont,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-                Surface(
-                    onClick = onOpenOemThemeConfig,
-                    shape = CircleShape,
-                    color = palette.surfaceElevated,
-                    border = BorderStroke(1.dp, palette.border),
-                    modifier = Modifier.size(42.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = "Configurar tema OEM",
-                            tint = palette.textPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
+            ThemeConfigCircleButton(
+                contentDescription = "Configurar tema OEM",
+                onClick = onOpenOemThemeConfig
+            )
         }
     }
 
@@ -2450,41 +2419,13 @@ private fun ThemesSection(
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (isPro) {
-                    IconButton(onClick = onOpenVwThemeConfig) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = "Configurar VW Play",
-                            tint = palette.textSecondary
-                        )
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = when {
-                        isVwSelected -> Color(0xFF0284C7)
-                        isPro -> theme.accentSoft
-                        else -> palette.surfaceElevated
-                    },
-                    border = BorderStroke(1.dp, if (isPro) Color(0xFF38BDF8) else palette.border)
-                ) {
-                    Text(
-                        text = when {
-                            isVwSelected -> "Ativo"
-                            isPro -> "Usar"
-                            else -> "Liberar PRO"
-                        },
-                        color = if (isVwSelected) Color.White else palette.textPrimary,
-                        fontFamily = theme.uiFont,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
+            if (isPro) {
+                ThemeConfigCircleButton(
+                    contentDescription = "Configurar tema Volkswagen (VW Play)",
+                    onClick = onOpenVwThemeConfig
+                )
+            } else {
+                ThemeLockedCircleBadge(onClick = onOpenLicense)
             }
         }
     }
@@ -2545,50 +2486,13 @@ private fun ThemesSection(
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = when {
-                        isBmwSelected -> Color(0xFF2563EB)
-                        isPro -> theme.accentSoft
-                        else -> palette.surfaceElevated
-                    },
-                    border = BorderStroke(1.dp, if (isPro) Color(0xFF38BDF8) else palette.border)
-                ) {
-                    Text(
-                        text = when {
-                            isBmwSelected -> "Ativo"
-                            isPro -> "Usar"
-                            else -> "Liberar PRO"
-                        },
-                        color = if (isBmwSelected) Color.White else palette.textPrimary,
-                        fontFamily = theme.uiFont,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
-                if (isPro) {
-                    Surface(
-                        onClick = onOpenBmwThemeConfig,
-                        shape = CircleShape,
-                        color = palette.surfaceElevated,
-                        border = BorderStroke(1.dp, palette.border),
-                        modifier = Modifier.size(42.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = "Configurar tema BMW iDrive",
-                                tint = palette.textPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                }
+            if (isPro) {
+                ThemeConfigCircleButton(
+                    contentDescription = "Configurar tema BMW iDrive",
+                    onClick = onOpenBmwThemeConfig
+                )
+            } else {
+                ThemeLockedCircleBadge(onClick = onOpenLicense)
             }
         }
     }
@@ -2648,28 +2552,9 @@ private fun ThemesSection(
                     fontSize = (14 * theme.scaleFactor).coerceAtMost(18f).sp
                 )
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = when {
-                    isPioneerOldSelected -> Color(0xFF1D8BFF)
-                    isPro -> theme.accentSoft
-                    else -> palette.surfaceElevated
-                },
-                border = BorderStroke(1.dp, if (isPro) Color(0xFF1D8BFF) else palette.border)
-            ) {
-                Text(
-                    text = when {
-                        isPioneerOldSelected -> "Ativo"
-                        isPro -> "Usar"
-                        else -> "Liberar PRO"
-                    },
-                    color = if (isPioneerOldSelected) Color.White else palette.textPrimary,
-                    fontFamily = theme.uiFont,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
+            if (!isPro) {
+                Spacer(modifier = Modifier.width(12.dp))
+                ThemeLockedCircleBadge(onClick = onOpenLicense)
             }
         }
     }
@@ -2706,6 +2591,51 @@ private fun ThemesSection(
                 fontFamily = theme.uiFont,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeConfigCircleButton(
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    val palette = LocalDriveOsTheme.current.palette
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = palette.surfaceElevated,
+        border = BorderStroke(1.dp, palette.border),
+        modifier = Modifier.size(42.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Outlined.Settings,
+                contentDescription = contentDescription,
+                tint = palette.textPrimary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemeLockedCircleBadge(onClick: () -> Unit) {
+    val palette = LocalDriveOsTheme.current.palette
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = palette.surfaceElevated,
+        border = BorderStroke(1.dp, palette.border),
+        modifier = Modifier.size(42.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Outlined.Lock,
+                contentDescription = "Liberar PRO",
+                tint = palette.textSecondary,
+                modifier = Modifier.size(18.dp)
             )
         }
     }
