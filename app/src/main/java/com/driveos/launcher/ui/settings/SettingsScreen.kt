@@ -4768,26 +4768,32 @@ private fun VwPlayThemeConfigSection(
 ) {
     val theme = LocalDriveOsTheme.current
     val palette = theme.palette
+    val presetLabel: (FontScalePreset) -> String = { preset ->
+        when (preset) {
+            FontScalePreset.NORMAL -> "Padrão"
+            else -> preset.label
+        }
+    }
 
     OemCard(
         contentPadding = PaddingValues(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         OemSectionTitle(
-            title = "Tamanho da fonte — Volkswagen (VW Play)",
-            subtitle = "Ajusta independentemente as fontes do velocímetro, autonomia e barra inferior do tema VW Play sem cortar ou sobrepor."
+            title = "Estilo e tamanho da fonte — Volkswagen (VW Play)",
+            subtitle = "\"Padrão\" aplica a fonte, os tamanhos e as proporções fiéis ao painel VW Play original (ícones maiores, abas com linha contínua e métricas amplas)."
         )
         Spacer(modifier = Modifier.height(14.dp))
         OemSegmentedControl(
             options = FontScalePreset.entries,
             selected = settings.vwPlayFontScale,
-            labelProvider = { it.label },
+            labelProvider = presetLabel,
             onSelect = onVwPlayFontScaleChange,
             fillWidth = true
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "Escala atual: ${(settings.vwPlayFontScale.factor * 100).roundToInt()}% (${settings.vwPlayFontScale.label})",
+            text = "Configuração ativa: ${presetLabel(settings.vwPlayFontScale)} (${(settings.vwPlayFontScale.factor * 100).roundToInt()}%)",
             color = palette.textSecondary,
             fontFamily = theme.uiFont,
             fontSize = 12.5.sp

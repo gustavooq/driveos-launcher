@@ -36,7 +36,6 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -60,6 +59,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -114,6 +114,7 @@ fun VwPlayDashboardPage(
     val theme = LocalDriveOsTheme.current
     val isDark = theme.isDark
     val vwScale = settings.vwPlayFontScale.factor
+    val vwFont = FontFamily.SansSerif
     val obd = homeThemeData.obdTelemetry
     val vehicle = homeThemeData.vehicleProfile
 
@@ -133,16 +134,16 @@ fun VwPlayDashboardPage(
     }
 
     val primaryText = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-    val secondaryText = if (isDark) Color(0xB8CBD5E1) else Color(0xFF475569)
-    val vwCyan = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
-    val dividerColor = if (isDark) Color(0x1FFFFFFF) else Color(0x1F0F172A)
-    val dockBg = if (isDark) Color(0x6B050C18) else Color(0x94FFFFFF)
-    val miniCardBg = if (isDark) Color(0x85071122) else Color(0xB8FFFFFF)
+    val secondaryText = if (isDark) Color(0xD4D8E6F8) else Color(0xFF475569)
+    val vwCyan = if (isDark) Color(0xFF22D3EE) else Color(0xFF0284C7)
+    val dividerColor = if (isDark) Color(0x2EFFFFFF) else Color(0x1F0F172A)
+    val dockBg = if (isDark) Color(0x52122645) else Color(0x94FFFFFF)
+    val miniCardBg = if (isDark) Color(0x59091830) else Color(0xB8FFFFFF)
 
     val bgBrush = remember(isDark) {
         if (isDark) {
             Brush.linearGradient(
-                colors = listOf(Color(0xFF071122), Color(0xFF0B203F), Color(0xFF10325E))
+                colors = listOf(Color(0xFF061329), Color(0xFF0B254B), Color(0xFF123F7A))
             )
         } else {
             Brush.linearGradient(
@@ -156,47 +157,52 @@ fun VwPlayDashboardPage(
             .fillMaxSize()
             .background(bgBrush)
             .drawBehind {
-                // Soft VW Play radial glow behind the vehicle (pure GPU shader, zero blur pass)
-                val center = Offset(size.width * 0.62f, size.height * 0.56f)
+                // Bright VW Play cobalt floor glow behind the vehicle (matches OEM Amarok screen)
+                val center = Offset(size.width * 0.56f, size.height * 0.62f)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = if (isDark) {
-                            listOf(Color(0x5C2575CE), Color(0x180F2D56), Color.Transparent)
+                            listOf(Color(0x9E2172D4), Color(0x47134A8E), Color.Transparent)
                         } else {
-                            listOf(Color(0x3838BDF8), Color.Transparent)
+                            listOf(Color(0x4538BDF8), Color.Transparent)
                         },
                         center = center,
-                        radius = size.maxDimension * 0.42f
+                        radius = size.maxDimension * 0.48f
                     ),
-                    radius = size.maxDimension * 0.42f,
+                    radius = size.maxDimension * 0.48f,
                     center = center
                 )
             }
     ) {
         val isCompact = maxWidth < 860.dp || maxHeight < 500.dp
-        val dockWidth = if (isCompact) 62.dp else 76.dp
+        val dockWidth = if (isCompact) 72.dp else 86.dp
 
         Row(modifier = Modifier.fillMaxSize()) {
-            // Left fixed VW Play vertical dock (GPS, Vol+, Mute, Vol-, Apps)
+            // Left floating VW Play vertical dock (large crisp white icons like OEM VW Play)
             Column(
                 modifier = Modifier
+                    .padding(start = 10.dp, top = 12.dp, bottom = 12.dp)
                     .width(dockWidth)
                     .fillMaxHeight()
+                    .clip(RoundedCornerShape(22.dp))
                     .background(dockBg)
-                    .padding(vertical = if (isCompact) 18.dp else 26.dp),
+                    .padding(vertical = if (isCompact) 14.dp else 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
+                val dockIconSize = if (isCompact) 30.dp else 36.dp
                 VwDockButton(
                     icon = Icons.Outlined.Navigation,
                     contentDescription = "GPS",
                     tint = primaryText,
+                    iconSize = dockIconSize,
                     onClick = { if (nativeGpsEnabled) onOpenNativeGps() else onOpenMapClick() }
                 )
                 VwDockButton(
                     icon = Icons.Outlined.AddCircleOutline,
                     contentDescription = "Aumentar volume",
                     tint = primaryText,
+                    iconSize = dockIconSize,
                     onClick = onVolumeUp
                 )
                 VwDockButton(
@@ -207,29 +213,24 @@ fun VwPlayDashboardPage(
                     },
                     contentDescription = "Silenciar áudio",
                     tint = if (isMediaMuted) Color(0xFFF87171) else primaryText,
+                    iconSize = dockIconSize,
                     onClick = onToggleMute
                 )
                 VwDockButton(
                     icon = Icons.Outlined.RemoveCircleOutline,
                     contentDescription = "Diminuir volume",
                     tint = primaryText,
+                    iconSize = dockIconSize,
                     onClick = onVolumeDown
                 )
                 VwDockButton(
                     icon = Icons.Rounded.Apps,
                     contentDescription = "Gaveta de Apps",
                     tint = primaryText,
+                    iconSize = dockIconSize,
                     onClick = onOpenDrawer
                 )
             }
-
-            // Subtle vertical hairline divider
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .fillMaxHeight()
-                    .background(dividerColor)
-            )
 
             // Main VW content area
             Column(
@@ -237,8 +238,10 @@ fun VwPlayDashboardPage(
                     .weight(1f)
                     .fillMaxHeight()
                     .padding(
-                        horizontal = if (isCompact) 16.dp else 26.dp,
-                        vertical = if (isCompact) 10.dp else 14.dp
+                        start = if (isCompact) 16.dp else 24.dp,
+                        end = if (isCompact) 18.dp else 28.dp,
+                        top = if (isCompact) 10.dp else 14.dp,
+                        bottom = if (isCompact) 10.dp else 16.dp
                     )
             ) {
                 // Top bar: compact mini-player left | VW center tabs | OBD badge + clock right
@@ -328,35 +331,37 @@ fun VwPlayDashboardPage(
                         }
                     }
 
-                    // Center VW tabs with cyan underline
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(if (isCompact) 14.dp else 24.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        VwTopTab.entries.forEach { tab ->
-                            val selected = activeTab == tab
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clickable { activeTab = tab }
-                                    .padding(horizontal = 4.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = tab.label,
-                                    color = if (selected) primaryText else secondaryText,
-                                    fontFamily = theme.uiFont,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = if (isCompact) 13.sp else 14.5.sp,
-                                    maxLines = 1
-                                )
-                                Spacer(modifier = Modifier.height(5.dp))
-                                Box(
+                    // Center VW tabs with full-width thin baseline + bright cyan active bar
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            VwTopTab.entries.forEach { tab ->
+                                val selected = activeTab == tab
+                                val tabWidth = if (isCompact) 118.dp else 146.dp
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
-                                        .width(if (selected) 56.dp else 0.dp)
-                                        .height(2.5.dp)
-                                        .clip(RoundedCornerShape(99.dp))
-                                        .background(if (selected) vwCyan else Color.Transparent)
-                                )
+                                        .width(tabWidth)
+                                        .clickable { activeTab = tab }
+                                        .padding(top = 2.dp)
+                                ) {
+                                    Text(
+                                        text = tab.label,
+                                        color = if (selected) primaryText else secondaryText,
+                                        fontFamily = vwFont,
+                                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                        fontSize = ((if (isCompact) 16f else 18.5f) * vwScale).sp,
+                                        maxLines = 1
+                                    )
+                                    Spacer(modifier = Modifier.height(7.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(if (selected) 3.dp else 1.dp)
+                                            .background(if (selected) vwCyan else dividerColor)
+                                    )
+                                }
                             }
                         }
                     }
@@ -375,8 +380,8 @@ fun VwPlayDashboardPage(
                                 Text(
                                     text = "● OBD",
                                     color = Color(0xFF34D399),
-                                    fontFamily = theme.uiFont,
-                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = vwFont,
+                                    fontWeight = FontWeight.Medium,
                                     fontSize = 11.sp,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
@@ -385,9 +390,9 @@ fun VwPlayDashboardPage(
                         Text(
                             text = clockText,
                             color = primaryText,
-                            fontFamily = theme.numericFont,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = if (isCompact) 14.sp else 16.sp
+                            fontFamily = vwFont,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = ((if (isCompact) 15f else 17f) * vwScale).sp
                         )
                     }
                 }
@@ -434,17 +439,19 @@ fun VwPlayDashboardPage(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                // Left: Alcance (Autonomia Estimada + Tanque)
+                                // Left: Alcance (faithful OEM VW Play proportions & light/regular typography)
                                 Column(
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.widthIn(min = if (isCompact) 160.dp else 210.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier
+                                        .padding(start = if (isCompact) 10.dp else 28.dp)
+                                        .widthIn(min = if (isCompact) 165.dp else 215.dp)
                                 ) {
                                     Text(
                                         text = "Alcance",
                                         color = secondaryText,
-                                        fontFamily = theme.uiFont,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = ((if (isCompact) 14f else 17f) * vwScale).sp
+                                        fontFamily = vwFont,
+                                        fontWeight = FontWeight.Normal,
+                                        fontSize = ((if (isCompact) 18f else 22f) * vwScale).sp
                                     )
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -453,48 +460,44 @@ fun VwPlayDashboardPage(
                                         Icon(
                                             imageVector = Icons.Outlined.LocalGasStation,
                                             contentDescription = null,
-                                            tint = primaryText.copy(alpha = 0.88f),
-                                            modifier = Modifier.size(if (isCompact) 26.dp else 32.dp)
+                                            tint = primaryText.copy(alpha = 0.92f),
+                                            modifier = Modifier.size(if (isCompact) 30.dp else 36.dp)
                                         )
                                         Row(verticalAlignment = Alignment.Bottom) {
                                             Text(
                                                 text = obd.estimatedRangeKm?.toString() ?: "--",
                                                 color = primaryText,
-                                                fontFamily = theme.numericFont,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = ((if (isCompact) 30f else 38f) * vwScale).sp,
-                                                lineHeight = ((if (isCompact) 32f else 40f) * vwScale).sp,
+                                                fontFamily = vwFont,
+                                                fontWeight = FontWeight.Normal,
+                                                fontSize = ((if (isCompact) 36f else 44f) * vwScale).sp,
+                                                lineHeight = ((if (isCompact) 38f else 46f) * vwScale).sp,
                                                 maxLines = 1
                                             )
-                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 text = "km",
                                                 color = secondaryText,
-                                                fontFamily = theme.uiFont,
-                                                fontWeight = FontWeight.Medium,
-                                                fontSize = ((if (isCompact) 15f else 18f) * vwScale).sp,
-                                                modifier = Modifier.padding(bottom = 4.dp)
+                                                fontFamily = vwFont,
+                                                fontWeight = FontWeight.Normal,
+                                                fontSize = ((if (isCompact) 17f else 21f) * vwScale).sp,
+                                                modifier = Modifier.padding(bottom = 5.dp)
                                             )
                                         }
                                     }
-                                    val subLine = when {
-                                        obd.fuelLiters != null -> {
-                                            val litersTxt = String.format(Locale.US, "%.1f L", obd.fuelLiters)
-                                                .replace('.', ',')
-                                            val pctTxt = obd.fuelLevelPct?.let { " ($it%)" } ?: ""
-                                            "Tanque: $litersTxt$pctTxt"
-                                        }
-                                        else -> vehicle.name
+                                    if (obd.fuelLiters != null) {
+                                        val litersTxt = String.format(Locale.US, "%.1f L", obd.fuelLiters)
+                                            .replace('.', ',')
+                                        val pctTxt = obd.fuelLevelPct?.let { " ($it%)" } ?: ""
+                                        Text(
+                                            text = "Tanque: $litersTxt$pctTxt",
+                                            color = secondaryText.copy(alpha = 0.82f),
+                                            fontFamily = vwFont,
+                                            fontWeight = FontWeight.Normal,
+                                            fontSize = (13.5f * vwScale).sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
-                                    Text(
-                                        text = subLine,
-                                        color = vwCyan,
-                                        fontFamily = theme.uiFont,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 13.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
                                 }
 
                                 // Right: Vehicle Photo OR Digital Speedometer (tap to cycle)
@@ -574,15 +577,15 @@ fun VwPlayDashboardPage(
                     }
                 }
 
-                // Bottom 4-column VW telemetry bar (switches cleanly between Desde ligado & Longo prazo)
-                HorizontalDivider(thickness = 1.dp, color = dividerColor)
-                Spacer(modifier = Modifier.height(if (isCompact) 8.dp else 12.dp))
+                // Bottom 4-column VW telemetry bar — seamless blend without harsh divider, white icons & clean OEM typography
+                Spacer(modifier = Modifier.height(if (isCompact) 4.dp else 8.dp))
 
                 val isLongTerm = activeTab == VwTopTab.LONG_TERM
                 val distKm = if (isLongTerm) obd.longTermDistanceKm else obd.tripDistanceKm
                 val elapsedSec = if (isLongTerm) obd.longTermElapsedSeconds else obd.tripElapsedSeconds
                 val avgFuel = if (isLongTerm) obd.longTermAverageFuelKmL else obd.averageFuelKmL
                 val avgSpeed = if (isLongTerm) obd.longTermAverageSpeedKmh else obd.tripAverageSpeedKmh
+                val bottomIconTint = primaryText.copy(alpha = 0.88f)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -596,7 +599,7 @@ fun VwPlayDashboardPage(
                         label = "Distância",
                         primaryText = primaryText,
                         secondaryText = secondaryText,
-                        iconTint = vwCyan,
+                        iconTint = bottomIconTint,
                         isCompact = isCompact,
                         fontScale = vwScale,
                         modifier = Modifier.weight(1f)
@@ -608,7 +611,7 @@ fun VwPlayDashboardPage(
                         label = "Tempo",
                         primaryText = primaryText,
                         secondaryText = secondaryText,
-                        iconTint = vwCyan,
+                        iconTint = bottomIconTint,
                         isCompact = isCompact,
                         fontScale = vwScale,
                         modifier = Modifier.weight(1f)
@@ -620,7 +623,7 @@ fun VwPlayDashboardPage(
                         label = "Consumo",
                         primaryText = primaryText,
                         secondaryText = secondaryText,
-                        iconTint = vwCyan,
+                        iconTint = bottomIconTint,
                         isCompact = isCompact,
                         fontScale = vwScale,
                         modifier = Modifier.weight(1f)
@@ -632,7 +635,7 @@ fun VwPlayDashboardPage(
                         label = "Velocidade média",
                         primaryText = primaryText,
                         secondaryText = secondaryText,
-                        iconTint = vwCyan,
+                        iconTint = bottomIconTint,
                         isCompact = isCompact,
                         fontScale = vwScale,
                         modifier = Modifier.weight(1f)
@@ -648,12 +651,13 @@ private fun VwDockButton(
     icon: ImageVector,
     contentDescription: String,
     tint: Color,
+    iconSize: androidx.compose.ui.unit.Dp = 34.dp,
     onClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
-            .size(48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .size(54.dp)
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -661,7 +665,7 @@ private fun VwDockButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(26.dp)
+            modifier = Modifier.size(iconSize)
         )
     }
 }
@@ -679,48 +683,48 @@ private fun VwBottomMetricCell(
     fontScale: Float = 1.0f,
     modifier: Modifier = Modifier
 ) {
-    val theme = LocalDriveOsTheme.current
+    val vwFont = FontFamily.SansSerif
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(if (isCompact) 18.dp else 21.dp)
+                modifier = Modifier.size(if (isCompact) 22.dp else 26.dp)
             )
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = value,
                     color = primaryText,
-                    fontFamily = theme.numericFont,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = ((if (isCompact) 16f else 20f) * fontScale).sp,
+                    fontFamily = vwFont,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = ((if (isCompact) 22f else 27f) * fontScale).sp,
                     maxLines = 1
                 )
-                Spacer(modifier = Modifier.width(3.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = unit,
                     color = secondaryText,
-                    fontFamily = theme.uiFont,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = ((if (isCompact) 11f else 13f) * fontScale).sp,
-                    modifier = Modifier.padding(bottom = 2.dp)
+                    fontFamily = vwFont,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = ((if (isCompact) 14f else 17f) * fontScale).sp,
+                    modifier = Modifier.padding(bottom = 3.dp)
                 )
             }
         }
         Text(
             text = label,
             color = secondaryText,
-            fontFamily = theme.uiFont,
-            fontWeight = FontWeight.Medium,
-            fontSize = ((if (isCompact) 11f else 12.5f) * fontScale).sp,
+            fontFamily = vwFont,
+            fontWeight = FontWeight.Normal,
+            fontSize = ((if (isCompact) 14f else 16.5f) * fontScale).sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
