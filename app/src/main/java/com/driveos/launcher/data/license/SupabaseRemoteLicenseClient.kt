@@ -77,11 +77,14 @@ class SupabaseRemoteLicenseClient(
                 val resolvedTier = if (tier == LicenseTier.FREE) LicenseTier.PRO else tier
                 val activatedAt = json.optLong("activatedAtEpochMs", System.currentTimeMillis())
                     .takeIf { it > 0L } ?: System.currentTimeMillis()
+                // 0/ausente/null = permanente; >0 = teste com prazo.
+                val expiresAt = json.optLong("expiresAtEpochMs", 0L).takeIf { it > 0L }
                 return LicenseActivationResult.Activated(
                     LicenseState(
                         tier = resolvedTier,
                         maskedKey = null,
                         activatedAtEpochMs = activatedAt,
+                        expiresAtEpochMs = expiresAt,
                         source = LicenseSource.REMOTE_CACHE,
                         deviceId = deviceId
                     )
