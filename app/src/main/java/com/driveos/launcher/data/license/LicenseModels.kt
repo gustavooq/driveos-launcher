@@ -37,17 +37,30 @@ data class LicenseState(
     val tier: LicenseTier = LicenseTier.FREE,
     val maskedKey: String? = null,
     val activatedAtEpochMs: Long? = null,
+    // Null = permanente (Pro pago / master). Preenchido = teste com prazo.
+    val expiresAtEpochMs: Long? = null,
     val source: LicenseSource = LicenseSource.NONE,
     val deviceId: String = ""
 ) {
+    fun isExpired(nowEpochMs: Long = System.currentTimeMillis()): Boolean =
+        expiresAtEpochMs != null && nowEpochMs >= expiresAtEpochMs
+
     val isPro: Boolean
-        get() = tier == LicenseTier.PRO || tier == LicenseTier.PRO_MASTER
+        get() = (tier == LicenseTier.PRO || tier == LicenseTier.PRO_MASTER) && !isExpired()
+
+    /** Dias inteiros restantes do teste; null se permanente. */
+    fun daysRemaining(nowEpochMs: Long = System.currentTimeMillis()): Long? {
+        val expires = expiresAtEpochMs ?: return null
+        val remainingMs = expires - nowEpochMs
+        if (remainingMs <= 0L) return 0L
+        return (remainingMs + DAY_MS - 1L) / DAY_MS
+    }
 
     val isMaster: Boolean
         get() = tier == LicenseTier.PRO_MASTER
 
     val badgeLabel: String
-        get() = when (tier) {
+        get() = if (isExpired()) "PRO EXPIRADO" else when (tier) {
             LicenseTier.FREE -> "GRÁTIS"
             LicenseTier.PRO -> "PRO"
             LicenseTier.PRO_MASTER -> "PRO · MASTER"
@@ -61,3 +74,5 @@ sealed interface LicenseActivationResult {
     data class Invalid(val reason: String) : LicenseActivationResult
     data class NetworkError(val reason: String) : LicenseActivationResult
 }
+
+private const val DAY_MS: Long = 24L * 60L * 60L * 1000L

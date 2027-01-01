@@ -27,6 +27,7 @@ class LicenseRepository(
         val TIER = stringPreferencesKey("license_tier")
         val MASKED_KEY = stringPreferencesKey("license_masked_key")
         val ACTIVATED_AT_MS = longPreferencesKey("license_activated_at_ms")
+        val EXPIRES_AT_MS = longPreferencesKey("license_expires_at_ms")
         val SOURCE = stringPreferencesKey("license_source")
         val DEVICE_ID = stringPreferencesKey("license_device_id")
         val INTEGRITY_TAG = stringPreferencesKey("license_integrity_tag")
@@ -64,6 +65,7 @@ class LicenseRepository(
             val verifiedState = remoteResult.state.copy(
                 maskedKey = remoteResult.state.maskedKey ?: MasterKeyVerifier.maskKey(trimmed),
                 activatedAtEpochMs = remoteResult.state.activatedAtEpochMs ?: System.currentTimeMillis(),
+                expiresAtEpochMs = remoteResult.state.expiresAtEpochMs,
                 source = LicenseSource.REMOTE_CACHE,
                 deviceId = deviceId
             )
@@ -78,6 +80,7 @@ class LicenseRepository(
             prefs.remove(Keys.TIER)
             prefs.remove(Keys.MASKED_KEY)
             prefs.remove(Keys.ACTIVATED_AT_MS)
+            prefs.remove(Keys.EXPIRES_AT_MS)
             prefs.remove(Keys.SOURCE)
             prefs.remove(Keys.INTEGRITY_TAG)
         }
@@ -89,7 +92,8 @@ class LicenseRepository(
             tier = state.tier,
             source = state.source,
             activatedAtEpochMs = activatedAt,
-            deviceId = state.deviceId
+            deviceId = state.deviceId,
+            expiresAtEpochMs = state.expiresAtEpochMs
         )
         context.licenseDataStore.edit { prefs ->
             prefs[Keys.DEVICE_ID] = state.deviceId
@@ -100,6 +104,11 @@ class LicenseRepository(
                 prefs.remove(Keys.MASKED_KEY)
             }
             prefs[Keys.ACTIVATED_AT_MS] = activatedAt
+            if (state.expiresAtEpochMs != null) {
+                prefs[Keys.EXPIRES_AT_MS] = state.expiresAtEpochMs
+            } else {
+                prefs.remove(Keys.EXPIRES_AT_MS)
+            }
             prefs[Keys.SOURCE] = state.source.name
             prefs[Keys.INTEGRITY_TAG] = tag
         }
@@ -114,6 +123,7 @@ class LicenseRepository(
 
         val source = LicenseSource.fromName(prefs[Keys.SOURCE])
         val activatedAt = prefs[Keys.ACTIVATED_AT_MS] ?: 0L
+        val expiresAt = prefs[Keys.EXPIRES_AT_MS]?.takeIf { it > 0L }
         val tag = prefs[Keys.INTEGRITY_TAG]
 
         val valid = MasterKeyVerifier.verifyIntegrityTag(
@@ -121,7 +131,8 @@ class LicenseRepository(
             tier = tier,
             source = source,
             activatedAtEpochMs = activatedAt,
-            deviceId = deviceId
+            deviceId = deviceId,
+            expiresAtEpochMs = expiresAt
         )
         if (!valid) {
             return LicenseState(tier = LicenseTier.FREE, deviceId = deviceId)
@@ -131,6 +142,7 @@ class LicenseRepository(
             tier = tier,
             maskedKey = prefs[Keys.MASKED_KEY],
             activatedAtEpochMs = activatedAt,
+            expiresAtEpochMs = expiresAt,
             source = source,
             deviceId = deviceId
         )

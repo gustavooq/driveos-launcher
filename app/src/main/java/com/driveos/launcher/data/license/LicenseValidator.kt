@@ -22,6 +22,7 @@ class UnconfiguredRemoteLicenseClient : RemoteLicenseClient {
 object MasterKeyVerifier {
     private const val MASTER_SALT = "DriveOS::MasterKey::v1::"
     private const val INTEGRITY_SALT = "DriveOS::LicenseSeal::v1::"
+    private const val INTEGRITY_SALT_V2 = "DriveOS::LicenseSeal::v2::"
 
     // Precomputed salted SHA-256 digest (plaintext key is never shipped in the APK).
     private const val MASTER_KEY_SHA256_HEX =
@@ -47,9 +48,12 @@ object MasterKeyVerifier {
         tier: LicenseTier,
         source: LicenseSource,
         activatedAtEpochMs: Long,
-        deviceId: String
+        deviceId: String,
+        expiresAtEpochMs: Long? = null
     ): String {
-        val payload = "$INTEGRITY_SALT${tier.name}|${source.name}|$activatedAtEpochMs|$deviceId"
+        // v2 inclui a expiração no selo: apagar/alterar a data invalida a licença local.
+        val payload =
+            "$INTEGRITY_SALT_V2${tier.name}|${source.name}|$activatedAtEpochMs|${expiresAtEpochMs ?: 0L}|$deviceId"
         return bytesToHex(sha256Bytes(payload))
     }
 
@@ -58,12 +62,23 @@ object MasterKeyVerifier {
         tier: LicenseTier,
         source: LicenseSource,
         activatedAtEpochMs: Long,
-        deviceId: String
+        deviceId: String,
+        expiresAtEpochMs: Long? = null
     ): Boolean {
         if (expectedTag.isNullOrBlank()) return false
-        val computed = computeIntegrityTag(tier, source, activatedAtEpochMs, deviceId)
+        val computed = computeIntegrityTag(tier, source, activatedAtEpochMs, deviceId, expiresAtEpochMs)
+        if (MessageDigest.isEqual(
+                computed.toByteArray(Charsets.UTF_8),
+                expectedTag.toByteArray(Charsets.UTF_8)
+            )
+        ) return true
+        // Compatibilidade: selo v1 (sem expiração) só vale para licença permanente
+        // ativada antes desta atualização, para não obrigar o cliente pago a reativar.
+        if (expiresAtEpochMs != null) return false
+        val legacyPayload = "$INTEGRITY_SALT${tier.name}|${source.name}|$activatedAtEpochMs|$deviceId"
+        val legacy = bytesToHex(sha256Bytes(legacyPayload))
         return MessageDigest.isEqual(
-            computed.toByteArray(Charsets.UTF_8),
+            legacy.toByteArray(Charsets.UTF_8),
             expectedTag.toByteArray(Charsets.UTF_8)
         )
     }
